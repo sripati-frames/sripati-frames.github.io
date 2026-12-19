@@ -38,6 +38,26 @@
   ],
   "stories": [
     {
+      "id": "story-mxv16460",
+      "title": "geneva",
+      "subtitle": "",
+      "category": "Street & Light",
+      "type": "photo",
+      "location": "",
+      "date": "2026-12-19",
+      "camera": "",
+      "layout": "editorial",
+      "vlogUrl": "",
+      "body": "",
+      "photos": [
+        {
+          "url": "uploads/mxv15o0s-golden-hour-dsc07656-edited.jpg",
+          "thumbUrl": "uploads/mxv15o0s-golden-hour-dsc07656-edited.jpg",
+          "caption": ""
+        }
+      ]
+    },
+    {
       "id": "sample-lisbon-light",
       "title": "Waiting Forty Minutes for One Sliver of Sun",
       "subtitle": "What happens when you stop chasing landmarks and stay on one quiet corner until the light arrives.",
