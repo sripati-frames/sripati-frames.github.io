@@ -786,6 +786,56 @@ button:focus:not(:focus-visible) {
   cursor: pointer;
 }
 
+/* --- Local-Only Floating Author Studio Bar (Invisible on public GitHub Pages) --- */
+.author-bar {
+  position: fixed;
+  bottom: 22px;
+  right: 24px;
+  z-index: 95;
+  background: var(--ink);
+  color: var(--bg);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.24);
+}
+
+.author-badge {
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  padding: 0 6px;
+}
+
+.author-bar-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: inherit;
+  padding: 6px 12px;
+  font-family: var(--sans);
+  font-size: 0.71rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+html[data-theme="darkroom"] .author-bar-btn {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.author-bar-btn:hover {
+  opacity: 0.85;
+}
+
+.author-bar-primary {
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 @media (max-width: 860px) {
   .site-header { padding: 24px 22px; }
   .header-inner { flex-direction: column; align-items: center; gap: 14px; }

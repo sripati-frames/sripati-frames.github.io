@@ -46,9 +46,9 @@
       const res2 = await fetch('data/journal.json');
       if (res2.ok) journal = await res2.json();
     }
-    const footerUtils = document.querySelector('.footer-utilities');
-    if (footerUtils) {
-      footerUtils.style.display = isLocalEditable ? 'flex' : 'none';
+    const authorBar = document.getElementById('local-author-bar');
+    if (authorBar) {
+      authorBar.style.display = isLocalEditable ? 'flex' : 'none';
     }
     const name = (journal.profile && journal.profile.name) || 'Field Notes & Frames';
     document.title = name;
@@ -595,7 +595,26 @@
         })
       });
       document.getElementById('profile-modal').classList.remove('open');
-      loadData();
+      const pubBtn = document.getElementById('publish-live-btn');
+    if (pubBtn) {
+      pubBtn.onclick = async function () {
+        pubBtn.disabled = true;
+        pubBtn.textContent = 'Publishing...';
+        try {
+          const res = await fetch('/api/publish', { method: 'POST' });
+          const out = await res.json();
+          if (!res.ok) throw new Error(out.error || 'Publish failed');
+          pubBtn.textContent = '✓ Live Updated!';
+          setTimeout(function () { pubBtn.textContent = 'Publish to GitHub ↗'; pubBtn.disabled = false; }, 3000);
+        } catch (err) {
+          alert(err.message);
+          pubBtn.textContent = 'Publish to GitHub ↗';
+          pubBtn.disabled = false;
+        }
+      };
+    }
+
+    loadData();
     };
 
     document.getElementById('lb-close-btn').onclick = closeLightbox;
@@ -607,6 +626,25 @@
       if (e.key === 'ArrowLeft') openLightbox(lightboxIdx - 1);
       if (e.key === 'ArrowRight') openLightbox(lightboxIdx + 1);
     });
+
+    const pubBtn = document.getElementById('publish-live-btn');
+    if (pubBtn) {
+      pubBtn.onclick = async function () {
+        pubBtn.disabled = true;
+        pubBtn.textContent = 'Publishing...';
+        try {
+          const res = await fetch('/api/publish', { method: 'POST' });
+          const out = await res.json();
+          if (!res.ok) throw new Error(out.error || 'Publish failed');
+          pubBtn.textContent = '✓ Live Updated!';
+          setTimeout(function () { pubBtn.textContent = 'Publish to GitHub ↗'; pubBtn.disabled = false; }, 3000);
+        } catch (err) {
+          alert(err.message);
+          pubBtn.textContent = 'Publish to GitHub ↗';
+          pubBtn.disabled = false;
+        }
+      };
+    }
 
     loadData();
   }

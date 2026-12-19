@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <!-- Serene Minimal Header: Brand on left, 3 quiet links on right -->
@@ -30,12 +30,15 @@
   <!-- Whisper-Quiet Centered Footer -->
   <footer class="site-footer">
     <div id="footer-copy" class="footer-title">© Field Notes &amp; Frames</div>
-    <div class="footer-utilities">
-      <button type="button" id="open-studio-btn" class="quiet-link">+ Write a Story</button>
-      <span>·</span>
-      <button type="button" id="open-profile-btn" class="quiet-link">Edit Site Info</button>
-    </div>
   </footer>
+
+  <!-- Local-Only Floating Author Studio Bar (Hidden automatically on public GitHub Pages!) -->
+  <div id="local-author-bar" class="author-bar" style="display:none;">
+    <span class="author-badge">Local Studio</span>
+    <button type="button" id="open-studio-btn" class="author-bar-btn">+ New Story</button>
+    <button type="button" id="open-profile-btn" class="author-bar-btn">Edit Bio &amp; Title</button>
+    <button type="button" id="publish-live-btn" class="author-bar-btn author-bar-primary">Publish to GitHub ↗</button>
+  </div>
 
   <!-- Full-Screen Clean Lightbox -->
   <div id="lightbox" class="lightbox" role="dialog" aria-label="Photo Viewer">
@@ -191,6 +194,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
