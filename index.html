@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Field Notes &amp; Frames</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=4" />
+</head>
+<body>
+  <!-- Serene Minimal Header: Brand on left, 3 quiet links on right -->
+  <header class="site-header">
+    <div class="header-inner">
+      <button type="button" id="home-brand-btn" class="site-brand">Field Notes &amp; Frames</button>
+
+      <nav class="site-nav" aria-label="Navigation">
+        <button type="button" class="nav-item active" data-view="home">Journal</button>
+        <button type="button" class="nav-item" data-view="topics">Topics</button>
+        <button type="button" class="nav-item" data-view="about">About</button>
+        <button type="button" id="theme-btn" class="theme-dot" title="Toggle Light / Dark Mode" aria-label="Toggle Theme">◐</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Serene Content -->
+  <main id="main-content"></main>
+
+  <!-- Whisper-Quiet Centered Footer -->
+  <footer class="site-footer">
+    <div id="footer-copy" class="footer-title">© Field Notes &amp; Frames</div>
+    <div class="footer-utilities">
+      <button type="button" id="open-studio-btn" class="quiet-link">+ Write a Story</button>
+      <span>·</span>
+      <button type="button" id="open-profile-btn" class="quiet-link">Edit Site Info</button>
+    </div>
+  </footer>
+
+  <!-- Full-Screen Clean Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-label="Photo Viewer">
+    <button type="button" id="lb-close-btn" class="lb-close" aria-label="Close">✕</button>
+    <button type="button" id="lb-prev-btn" class="lb-nav lb-prev" aria-label="Previous">←</button>
+    <img id="lb-img" src="" alt="" />
+    <button type="button" id="lb-next-btn" class="lb-nav lb-next" aria-label="Next">→</button>
+    <div id="lb-caption" class="lb-caption"></div>
+  </div>
+
+  <!-- Calm, Minimal Writing Studio -->
+  <div id="studio-modal" class="modal-backdrop" role="dialog" aria-label="Write a Story">
+    <div class="modal-sheet">
+      <div class="sheet-top">
+        <span id="studio-modal-title" class="sheet-heading">New Entry</span>
+        <button type="button" id="close-studio-btn" class="quiet-link">Close</button>
+      </div>
+
+      <form id="story-form" class="sheet-body">
+        <input type="hidden" id="story-id" />
+
+        <div class="field">
+          <input type="text" id="story-title" class="title-input" required placeholder="Title of your story..." />
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="story-topic-select">Topic</label>
+            <select id="story-topic-select" class="clean-input"></select>
+            <input
+              type="text"
+              id="story-custom-topic"
+              class="clean-input"
+              style="margin-top:8px; display:none;"
+              placeholder="New topic name..."
+            />
+          </div>
+          <div class="field">
+            <label for="story-subtitle">Short Subtitle (Optional)</label>
+            <input type="text" id="story-subtitle" class="clean-input" placeholder="One quiet line about this moment..." />
+          </div>
+        </div>
+
+        <!-- Simple Unified Media Box -->
+        <div class="media-box">
+          <div class="media-tabs">
+            <button type="button" class="m-tab active" data-tab="gphotos">Google Photos Link</button>
+            <button type="button" class="m-tab" data-tab="upload">Upload from Computer</button>
+            <button type="button" class="m-tab" data-tab="vlog">Vlog Video Link</button>
+          </div>
+
+          <div id="tab-gphotos" class="m-panel">
+            <div style="display:flex; gap:10px;">
+              <input
+                type="text"
+                id="gphotos-input"
+                class="clean-input"
+                placeholder="Paste Google Photos Shared Album link (https://photos.app.goo.gl/...)"
+              />
+              <button type="button" id="fetch-gphotos-btn" class="btn-ink">Add</button>
+            </div>
+            <input type="checkbox" id="gphotos-cache-chk" checked style="display:none;" />
+          </div>
+
+          <div id="tab-upload" class="m-panel" style="display:none;">
+            <div id="media-dropzone" class="dropzone">
+              Drop photos or a video clip here, or <u>browse</u>
+              <input type="file" id="file-picker-input" multiple accept="image/*,video/mp4,video/webm,video/quicktime" style="display:none;" />
+            </div>
+          </div>
+
+          <div id="tab-vlog" class="m-panel" style="display:none;">
+            <input
+              type="text"
+              id="story-vlog-url"
+              class="clean-input"
+              placeholder="Paste YouTube or Vimeo link (optional)..."
+            />
+          </div>
+
+          <div id="media-status" class="media-status" style="display:none;"></div>
+          <div id="staged-photos-grid" class="staged-grid"></div>
+        </div>
+
+        <div class="field">
+          <textarea
+            id="story-body"
+            class="story-textarea"
+            placeholder="Write your story... (Leave a blank line between paragraphs, or start a line with > for a quote)"
+          ></textarea>
+        </div>
+
+        <details class="optional-drawer">
+          <summary>Optional details (Location, Date, Camera)</summary>
+          <div class="field-row" style="margin-top:14px;">
+            <div class="field">
+              <label for="story-location">Location</label>
+              <input type="text" id="story-location" class="clean-input" placeholder="Lisbon" />
+            </div>
+            <div class="field">
+              <label for="story-date">Date</label>
+              <input type="date" id="story-date" class="clean-input" />
+            </div>
+            <div class="field">
+              <label for="story-camera">Camera</label>
+              <input type="text" id="story-camera" class="clean-input" placeholder="35mm" />
+            </div>
+          </div>
+        </details>
+
+        <div class="sheet-actions">
+          <button type="button" id="cancel-studio-btn" class="quiet-link">Cancel</button>
+          <button type="submit" id="save-story-btn" class="btn-ink">Publish</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Minimal Site Info Modal -->
+  <div id="profile-modal" class="modal-backdrop" role="dialog" aria-label="Site Info">
+    <div class="modal-sheet" style="max-width: 540px;">
+      <div class="sheet-top">
+        <span class="sheet-heading">Your Name &amp; Bio</span>
+        <button type="button" id="close-profile-btn" class="quiet-link">Close</button>
+      </div>
+      <form id="profile-form" class="sheet-body">
+        <div class="field">
+          <label for="prof-name">Your Name or Journal Title</label>
+          <input type="text" id="prof-name" class="clean-input" required />
+        </div>
+        <div class="field">
+          <label for="prof-tagline">Short Welcome Line</label>
+          <input type="text" id="prof-tagline" class="clean-input" />
+        </div>
+        <div class="field">
+          <label for="prof-bio">About You</label>
+          <textarea id="prof-bio" class="story-textarea" style="min-height:120px;"></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="prof-ig">Instagram URL (Optional)</label>
+            <input type="text" id="prof-ig" class="clean-input" />
+          </div>
+          <div class="field">
+            <label for="prof-email">Email (Optional)</label>
+            <input type="email" id="prof-email" class="clean-input" />
+          </div>
+        </div>
+        <div class="sheet-actions">
+          <button type="submit" class="btn-ink">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js?v=4"></script>
+</body>
+</html>
