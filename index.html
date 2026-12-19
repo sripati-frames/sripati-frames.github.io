@@ -7,10 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
-  <!-- Serene Minimal Header: Brand on left, 3 quiet links on right -->
+  <!-- Serene Minimal Header -->
   <header class="site-header">
     <div class="header-inner">
       <button type="button" id="home-brand-btn" class="site-brand">Field Notes &amp; Frames</button>
@@ -24,23 +24,28 @@
     </div>
   </header>
 
-  <!-- Main Serene Content -->
+  <!-- Main Content -->
   <main id="main-content"></main>
 
-  <!-- Whisper-Quiet Centered Footer -->
+  <!-- Whisper-Quiet Centered Footer with discreet Author Vault link -->
   <footer class="site-footer">
     <div id="footer-copy" class="footer-title">© Field Notes &amp; Frames</div>
+    <div class="footer-utilities">
+      <button type="button" id="open-vault-btn" class="vault-trigger" title="Author Login">Vault</button>
+    </div>
   </footer>
 
-  <!-- Local-Only Floating Author Studio Bar (Hidden automatically on public GitHub Pages!) -->
-  <div id="local-author-bar" class="author-bar" style="display:none;">
-    <span class="author-badge">Local Studio</span>
-    <button type="button" id="open-studio-btn" class="author-bar-btn">+ New Story</button>
-    <button type="button" id="open-profile-btn" class="author-bar-btn">Edit Bio &amp; Title</button>
-    <button type="button" id="publish-live-btn" class="author-bar-btn author-bar-primary">Publish to GitHub ↗</button>
+  <!-- Floating Studio Bar (Appears ONLY after you unlock your Vault!) -->
+  <div id="author-studio-bar" class="author-bar" style="display:none;">
+    <span id="studio-mode-badge" class="author-badge">● Vault Unlocked</span>
+    <button type="button" id="open-studio-btn" class="author-bar-btn author-bar-primary">+ New Story</button>
+    <button type="button" id="open-profile-btn" class="author-bar-btn">Edit Bio</button>
+    <button type="button" id="lock-vault-btn" class="author-bar-btn" title="Lock Author Vault">Lock 🔒</button>
   </div>
 
-  <!-- Full-Screen Clean Lightbox -->
+  <div id="toast" class="toast">Saved</div>
+
+  <!-- Full-Screen Photo Lightbox -->
   <div id="lightbox" class="lightbox" role="dialog" aria-label="Photo Viewer">
     <button type="button" id="lb-close-btn" class="lb-close" aria-label="Close">✕</button>
     <button type="button" id="lb-prev-btn" class="lb-nav lb-prev" aria-label="Previous">←</button>
@@ -49,7 +54,67 @@
     <div id="lb-caption" class="lb-caption"></div>
   </div>
 
-  <!-- Calm, Minimal Writing Studio -->
+  <!-- Author Vault Login / Setup Modal (100% In-Browser Web Editing!) -->
+  <div id="vault-modal" class="modal-backdrop" role="dialog" aria-label="Author Vault Login">
+    <div class="modal-sheet" style="max-width: 500px;">
+      <div class="sheet-top">
+        <span class="sheet-heading">Author Vault</span>
+        <button type="button" id="close-vault-btn" class="quiet-link">Close</button>
+      </div>
+
+      <!-- Mode A: Quick Password Unlock (when encrypted vault already exists on this browser) -->
+      <form id="vault-unlock-form" style="display:none;">
+        <p class="vault-note">Enter your Vault password to unlock direct web editing and photo uploads on this browser.</p>
+        <div class="field">
+          <label for="vault-unlock-pass">Vault Password</label>
+          <input type="password" id="vault-unlock-pass" class="clean-input" required placeholder="Enter your Vault password..." autocomplete="current-password" />
+        </div>
+        <div id="vault-unlock-err" class="vault-err" style="display:none;"></div>
+        <div class="sheet-actions" style="justify-content:space-between;">
+          <button type="button" id="vault-reset-link" class="quiet-link">Set up a new key instead</button>
+          <button type="submit" id="vault-unlock-submit" class="btn-ink">Unlock Vault</button>
+        </div>
+      </form>
+
+      <!-- Mode B: First-Time Vault Setup on a Browser / Phone -->
+      <form id="vault-setup-form" style="display:none;">
+        <p class="vault-note">
+          Connect your GitHub repository (<code>sripati-frames/sripati-frames.github.io</code>) once. Your key is encrypted with your password right in your browser—so you can upload photos and edit posts directly on the web anytime.
+        </p>
+
+        <div class="vault-help-box">
+          <strong>One-time 20-second key setup:</strong>
+          <ol>
+            <li>Open <a href="https://github.com/settings/tokens/new?scopes=repo&description=Sripati+Frames+Web+Vault" target="_blank" rel="noopener">GitHub Token Generator ↗</a> (make sure <code>repo</code> is checked) and click <strong>Generate token</strong>.</li>
+            <li>Paste that <code>ghp_...</code> token below and choose a personal password to lock it.</li>
+          </ol>
+        </div>
+
+        <div class="field">
+          <label for="vault-repo-input">GitHub Repository</label>
+          <input type="text" id="vault-repo-input" class="clean-input" value="sripati-frames/sripati-frames.github.io" required />
+        </div>
+
+        <div class="field">
+          <label for="vault-token-input">GitHub Personal Access Token</label>
+          <input type="password" id="vault-token-input" class="clean-input" required placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="vault-new-pass">Create a Vault Password (for quick login next time)</label>
+          <input type="password" id="vault-new-pass" class="clean-input" required minlength="4" placeholder="Choose a memorable password (4+ chars)..." autocomplete="new-password" />
+        </div>
+
+        <div id="vault-setup-err" class="vault-err" style="display:none;"></div>
+
+        <div class="sheet-actions">
+          <button type="submit" id="vault-setup-submit" class="btn-ink">Verify &amp; Create Vault</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- In-Browser Story & Photo Upload Studio -->
   <div id="studio-modal" class="modal-backdrop" role="dialog" aria-label="Write a Story">
     <div class="modal-sheet">
       <div class="sheet-top">
@@ -82,40 +147,50 @@
           </div>
         </div>
 
-        <!-- Simple Unified Media Box -->
+        <!-- Direct Web Photo Uploader + Image Link + Vlog Embed -->
         <div class="media-box">
           <div class="media-tabs">
-            <button type="button" class="m-tab active" data-tab="gphotos">Google Photos Link</button>
-            <button type="button" class="m-tab" data-tab="upload">Upload from Computer</button>
-            <button type="button" class="m-tab" data-tab="vlog">Vlog Video Link</button>
+            <button type="button" class="m-tab active" data-tab="upload">Upload Photos</button>
+            <button type="button" class="m-tab" data-tab="gphotos">Paste Photo / Google Photos URL</button>
+            <button type="button" class="m-tab" data-tab="vlog">YouTube / Vlog Video</button>
           </div>
 
-          <div id="tab-gphotos" class="m-panel">
+          <!-- Tab 1: Direct Browser Photo Uploader (Auto-Optimizes & Uploads directly to GitHub!) -->
+          <div id="tab-upload" class="m-panel">
+            <div id="media-dropzone" class="dropzone">
+              <div style="font-family:var(--serif-title); font-size:1.3rem; color:var(--ink); margin-bottom:4px;">
+                Drop photos here or <u>choose from your device</u>
+              </div>
+              <div style="font-size:0.75rem; color:var(--ink-muted);">
+                Uploads directly from your browser or phone to your live site (auto-optimized for fast high-res display)
+              </div>
+              <input type="file" id="file-picker-input" multiple accept="image/*" style="display:none;" />
+            </div>
+          </div>
+
+          <!-- Tab 2: Direct Image / Google Photos URL -->
+          <div id="tab-gphotos" class="m-panel" style="display:none;">
             <div style="display:flex; gap:10px;">
               <input
                 type="text"
                 id="gphotos-input"
                 class="clean-input"
-                placeholder="Paste Google Photos Shared Album link (https://photos.app.goo.gl/...)"
+                placeholder="Paste image address (https://lh3.googleusercontent.com/...) or image URL"
               />
               <button type="button" id="fetch-gphotos-btn" class="btn-ink">Add</button>
             </div>
-            <input type="checkbox" id="gphotos-cache-chk" checked style="display:none;" />
-          </div>
-
-          <div id="tab-upload" class="m-panel" style="display:none;">
-            <div id="media-dropzone" class="dropzone">
-              Drop photos or a video clip here, or <u>browse</u>
-              <input type="file" id="file-picker-input" multiple accept="image/*,video/mp4,video/webm,video/quicktime" style="display:none;" />
+            <div style="font-size:0.73rem; color:var(--ink-muted); margin-top:7px;">
+              Tip: Open any shared photo in Google Photos → right-click photo → <em>Copy Image Address</em> and paste above (or simply download and drop into <strong>Upload Photos</strong>!).
             </div>
           </div>
 
+          <!-- Tab 3: YouTube / Vimeo Vlog Link -->
           <div id="tab-vlog" class="m-panel" style="display:none;">
             <input
               type="text"
               id="story-vlog-url"
               class="clean-input"
-              placeholder="Paste YouTube or Vimeo link (optional)..."
+              placeholder="Paste YouTube, YouTube Shorts, or Vimeo link..."
             />
           </div>
 
@@ -127,7 +202,7 @@
           <textarea
             id="story-body"
             class="story-textarea"
-            placeholder="Write your story... (Leave a blank line between paragraphs, or start a line with > for a quote)"
+            placeholder="Write your story... (Leave a blank line between paragraphs, start a line with > for a quote, or ## for a heading)"
           ></textarea>
         </div>
 
@@ -151,13 +226,13 @@
 
         <div class="sheet-actions">
           <button type="button" id="cancel-studio-btn" class="quiet-link">Cancel</button>
-          <button type="submit" id="save-story-btn" class="btn-ink">Publish</button>
+          <button type="submit" id="save-story-btn" class="btn-ink">Publish Live</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Minimal Site Info Modal -->
+  <!-- Site Bio & Title Modal -->
   <div id="profile-modal" class="modal-backdrop" role="dialog" aria-label="Site Info">
     <div class="modal-sheet" style="max-width: 540px;">
       <div class="sheet-top">
@@ -188,12 +263,12 @@
           </div>
         </div>
         <div class="sheet-actions">
-          <button type="submit" class="btn-ink">Save</button>
+          <button type="submit" id="save-profile-btn" class="btn-ink">Save Live</button>
         </div>
       </form>
     </div>
   </div>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

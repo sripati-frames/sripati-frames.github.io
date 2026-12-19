@@ -1,10 +1,15 @@
 /**
- * Serene, Minimalist Squarespace-Style Photography & Story Journal
+ * Serene Minimalist Photography & Story Journal — with Encrypted Web Author Vault!
+ * Edit stories, change your bio, create topics, and upload high-res photos
+ * DIRECTLY in your browser at https://sripati-frames.github.io/ (no Terminal or localhost needed!).
  */
 (function () {
   'use strict';
 
-  const THEME_KEY = 'serene_journal_theme_v4';
+  const THEME_KEY = 'serene_journal_theme_v6';
+  const VAULT_STORAGE_KEY = 'sripati_frames_encrypted_vault_v1';
+  const DEFAULT_REPO = 'sripati-frames/sripati-frames.github.io';
+
   const TOPIC_DESCRIPTIONS = {
     'Street & Light': 'Candid geometry, afternoon shadows, and quiet corners.',
     'Nature & Quiet': 'Early mist, still water, and landscapes before dawn.',
@@ -13,9 +18,20 @@
   };
 
   let journal = { profile: {}, topics: [], stories: [] };
-  let activeView = 'home'; // 'home' | 'topics' | 'topic-detail' | 'about' | 'story'
+  let activeView = 'home';
   let activeTopic = '';
   let activeStoryId = null;
+
+  // Unlocked Author Session (lives in memory only while unlocked!)
+  let vaultSession = {
+    unlocked: false,
+    mode: 'none', // 'github' | 'local'
+    token: '',
+    repo: DEFAULT_REPO
+  };
+
+  // Instant preview cache for newly uploaded images while GitHub Pages CDN rebuilds (~30s)
+  const sessionImagePreviewMap = {};
 
   let lightboxPhotos = [];
   let lightboxIdx = 0;
@@ -23,40 +39,326 @@
 
   const mainEl = document.getElementById('main-content');
 
-  let isLocalEditable = false;
-
-  function resolveAssetUrl(u) {
-    const str = String(u || '');
-    // Convert leading "/uploads/..." to relative "uploads/..." so GitHub Pages project subpaths (username.github.io/repo/) work seamlessly!
-    if (str.startsWith('/uploads/')) return str.slice(1);
-    return str;
+  // =========================================================================
+  // 1. WEB CRYPTO AES-GCM VAULT (Encrypts GitHub Token with Your Password)
+  // =========================================================================
+  function bufToB64(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
   }
 
+  function b64ToBuf(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  function utf8ToB64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(bin);
+  }
+
+  function b64ToUtf8(b64) {
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    const bin = atob(clean);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  async function deriveAesKey(password, saltBytes) {
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function saveEncryptedVault(repo, token, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveAesKey(password, salt);
+    const payload = JSON.stringify({ repo: repo, token: token });
+    const cipherBuf = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: iv },
+      key,
+      new TextEncoder().encode(payload)
+    );
+    localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify({
+      salt: bufToB64(salt.buffer),
+      iv: bufToB64(iv.buffer),
+      cipher: bufToB64(cipherBuf)
+    }));
+  }
+
+  async function decryptSavedVault(password) {
+    const raw = localStorage.getItem(VAULT_STORAGE_KEY);
+    if (!raw) throw new Error('No Vault configured on this browser yet.');
+    const parsed = JSON.parse(raw);
+    const key = await deriveAesKey(password, new Uint8Array(b64ToBuf(parsed.salt)));
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: new Uint8Array(b64ToBuf(parsed.iv)) },
+      key,
+      b64ToBuf(parsed.cipher)
+    );
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  function hasSavedVault() {
+    return Boolean(localStorage.getItem(VAULT_STORAGE_KEY));
+  }
+
+  // =========================================================================
+  // 2. DIRECT GITHUB REST API CLIENT (100% In-Browser CMS!)
+  // =========================================================================
+  async function ghApi(path, options) {
+    const opts = options || {};
+    const headers = Object.assign({
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + vaultSession.token,
+      'X-GitHub-Api-Version': '2022-11-28'
+    }, opts.headers || {});
+
+    const res = await fetch('https://api.github.com' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      cache: 'no-store'
+    });
+
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      throw new Error(data.message || ('GitHub API HTTP ' + res.status));
+    }
+    return data;
+  }
+
+  async function verifyGitHubWriteAccess(repo, token) {
+    const res = await fetch('https://api.github.com/repos/' + repo, {
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': 'Bearer ' + token
+      },
+      cache: 'no-store'
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      throw new Error('Could not access ' + repo + ': ' + (data.message || res.status));
+    }
+    if (data.permissions && data.permissions.push === false) {
+      throw new Error('This token has read access, but not write (repo/Contents) permission.');
+    }
+    return true;
+  }
+
+  async function fetchFreshJournalFromGitHub() {
+    const file = await ghApi('/repos/' + vaultSession.repo + '/contents/data/journal.json');
+    const jsonStr = b64ToUtf8(file.content);
+    return { data: JSON.parse(jsonStr), sha: file.sha };
+  }
+
+  async function commitJournalToGitHub(updatedJournal, commitMessage) {
+    // Always fetch latest sha first to prevent conflicts
+    let currentSha = undefined;
+    try {
+      const existing = await ghApi('/repos/' + vaultSession.repo + '/contents/data/journal.json');
+      currentSha = existing.sha;
+    } catch (e) {
+      currentSha = undefined;
+    }
+
+    const prettyJson = JSON.stringify(updatedJournal, null, 2);
+    await ghApi('/repos/' + vaultSession.repo + '/contents/data/journal.json', {
+      method: 'PUT',
+      body: {
+        message: commitMessage || 'Update journal via Web Vault',
+        content: utf8ToB64(prettyJson),
+        sha: currentSha,
+        branch: 'main'
+      }
+    });
+
+    journal = updatedJournal;
+  }
+
+  // Client-side High-Res Image Optimizer (resizes huge 20MB camera RAW/JPEGs to crisp 2200px JPEG)
+  function optimizeImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Could not read image file')); };
+      reader.onload = function () {
+        const img = new Image();
+        img.onerror = function () { reject(new Error('Unsupported image format')); };
+        img.onload = function () {
+          const maxDim = 2200;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          const base64Content = dataUrl.split(',')[1];
+          resolve({ dataUrl: dataUrl, base64Content: base64Content });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadPhotoFile(file) {
+    const cleanBase = String(file.name || 'photo')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .slice(0, 40)
+      .toLowerCase() || 'frame';
+    const fileName = Date.now().toString(36) + '-' + cleanBase + '.jpg';
+    const relPath = 'uploads/' + fileName;
+
+    const optimized = await optimizeImageFile(file);
+
+    if (vaultSession.mode === 'github') {
+      await ghApi('/repos/' + vaultSession.repo + '/contents/' + relPath, {
+        method: 'PUT',
+        body: {
+          message: 'Upload photograph ' + fileName,
+          content: optimized.base64Content,
+          branch: 'main'
+        }
+      });
+      // Cache instant dataUrl preview so the author sees it immediately before Pages finishes rebuilding!
+      sessionImagePreviewMap[relPath] = optimized.dataUrl;
+      return relPath;
+    }
+
+    // Local dev server fallback (localhost:8788)
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: fileName, dataUrl: optimized.dataUrl })
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || 'Local upload failed');
+    return out.url.replace(/^\//, '');
+  }
+
+  // =========================================================================
+  // 3. DATA LOADING & ASSET RESOLUTION
+  // =========================================================================
+  function resolveAssetUrl(u) {
+    const str = String(u || '');
+    const normalized = str.startsWith('/uploads/') ? str.slice(1) : str;
+    if (sessionImagePreviewMap[normalized]) {
+      return sessionImagePreviewMap[normalized];
+    }
+    return normalized;
+  }
+
+  // Fallback to raw.githubusercontent.com if a brand-new photo was uploaded <25 seconds ago and Pages CDN is still deploying!
+  window.__imgRawFallback = function (imgEl, relUrl) {
+    if (imgEl.dataset.triedRaw) return;
+    imgEl.dataset.triedRaw = '1';
+    const clean = String(relUrl || '').replace(/^\//, '');
+    if (clean.startsWith('uploads/')) {
+      imgEl.src = 'https://raw.githubusercontent.com/' + (vaultSession.repo || DEFAULT_REPO) + '/main/' + clean;
+    }
+  };
+
   async function loadData() {
+    // If unlocked via GitHub Vault, read directly from GitHub API so edits appear instantaneously (0 CDN cache delay!)
+    if (vaultSession.unlocked && vaultSession.mode === 'github') {
+      try {
+        const fresh = await fetchFreshJournalFromGitHub();
+        journal = fresh.data;
+        syncChrome();
+        render();
+        return;
+      } catch (e) {
+        // Fall through to static fetch if offline
+      }
+    }
+
+    // Check if running on local server.js
     try {
       const res = await fetch('api/journal', { cache: 'no-store' });
       if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         journal = await res.json();
-        isLocalEditable = true;
-      } else {
-        throw new Error('Static mode');
+        if (!vaultSession.unlocked) {
+          vaultSession = { unlocked: true, mode: 'local', token: '', repo: DEFAULT_REPO };
+        }
+        syncChrome();
+        render();
+        return;
       }
     } catch (e) {
-      isLocalEditable = false;
-      const res2 = await fetch('data/journal.json');
-      if (res2.ok) journal = await res2.json();
+      // Static GitHub Pages mode
     }
-    const authorBar = document.getElementById('local-author-bar');
-    if (authorBar) {
-      authorBar.style.display = isLocalEditable ? 'flex' : 'none';
-    }
+
+    const res2 = await fetch('data/journal.json?t=' + Date.now(), { cache: 'no-store' });
+    if (res2.ok) journal = await res2.json();
+    syncChrome();
+    render();
+  }
+
+  function syncChrome() {
     const name = (journal.profile && journal.profile.name) || 'Field Notes & Frames';
     document.title = name;
     document.getElementById('home-brand-btn').textContent = name;
     document.getElementById('footer-copy').textContent = '© ' + new Date().getFullYear() + ' ' + name;
-    render();
+
+    const bar = document.getElementById('author-studio-bar');
+    const badge = document.getElementById('studio-mode-badge');
+    const vaultBtn = document.getElementById('open-vault-btn');
+
+    if (vaultSession.unlocked) {
+      bar.style.display = 'flex';
+      badge.textContent = vaultSession.mode === 'github' ? '● Web Vault Live' : '● Local Studio';
+      vaultBtn.textContent = 'Vault Active';
+    } else {
+      bar.style.display = 'none';
+      vaultBtn.textContent = 'Vault';
+    }
   }
 
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+
+  // =========================================================================
+  // 4. VIEWS & RENDERING
+  // =========================================================================
   function getTopicsList() {
     const map = {};
     (journal.topics || []).forEach(function (t) {
@@ -84,7 +386,7 @@
       const item = map[k];
       if (!item.coverUrl) {
         const first = (journal.stories || []).find(function (s) { return s.photos && s.photos.length; });
-        item.coverUrl = first ? resolveAssetUrl(first.photos[0].url) : '';
+        item.coverUrl = first ? resolveAssetUrl(first.photos[0].url) : getFallbackSvg();
       }
       return item;
     });
@@ -112,7 +414,12 @@
     renderHome();
   }
 
-  // --- 1. Serene Homepage ---
+  function imgTag(rawUrl, altText, extraAttrs) {
+    const src = escapeAttr(resolveAssetUrl(rawUrl));
+    const raw = escapeAttr(String(rawUrl || ''));
+    return '<img src="' + src + '" alt="' + escapeAttr(altText || '') + '" onerror="window.__imgRawFallback(this,\'' + raw + '\')" ' + (extraAttrs || '') + ' />';
+  }
+
   function renderHome() {
     const p = journal.profile || {};
     const stories = journal.stories || [];
@@ -123,11 +430,10 @@
       html += '<section class="quiet-intro"><h1>' + escapeHtml(p.tagline) + '</h1></section>';
     }
 
-    // Lead Story (Clean Gallery Print)
     if (stories.length > 0) {
       const lead = stories[0];
       html += '<article class="lead-story" data-story="' + escapeAttr(lead.id) + '">';
-      html += '  <div class="lead-photo"><img src="' + escapeAttr(getCover(lead)) + '" alt="' + escapeAttr(lead.title) + '" /></div>';
+      html += '  <div class="lead-photo">' + imgTag(getRawCover(lead), lead.title) + '</div>';
       html += '  <div class="lead-caption-block">';
       html += '    <div class="meta-kicker">' + escapeHtml(lead.category || 'Story') + (lead.location ? '  ·  ' + escapeHtml(lead.location) : '') + '</div>';
       html += '    <h2 class="lead-title">' + escapeHtml(lead.title) + '</h2>';
@@ -136,13 +442,12 @@
       html += '</article>';
     }
 
-    // Minimalist Topic Portrait Cards
     if (topics.length > 0) {
       html += '<div class="section-divider-heading">Topics</div>';
       html += '<section class="topics-minimal-grid">';
       topics.forEach(function (tp) {
         html += '<div class="topic-minimal-card" data-topic="' + escapeAttr(tp.title) + '">';
-        html += '  <div class="topic-minimal-photo"><img src="' + escapeAttr(tp.coverUrl) + '" alt="' + escapeAttr(tp.title) + '" loading="lazy" /></div>';
+        html += '  <div class="topic-minimal-photo">' + imgTag(tp.coverUrl, tp.title, 'loading="lazy"') + '</div>';
         html += '  <h3 class="topic-minimal-name">' + escapeHtml(tp.title) + '</h3>';
         html += '  <div class="topic-minimal-count">' + tp.stories.length + (tp.stories.length === 1 ? ' Story' : ' Stories') + '</div>';
         html += '</div>';
@@ -150,7 +455,6 @@
       html += '</section>';
     }
 
-    // Remaining Stories in Clean 2-Column Rhythm
     const rest = stories.slice(1);
     if (rest.length > 0) {
       html += '<div class="section-divider-heading">Recent Stories</div>';
@@ -170,7 +474,7 @@
     list.forEach(function (st) {
       const isVlog = st.type === 'vlog' || Boolean(st.vlogUrl);
       html += '<article class="story-item" data-story="' + escapeAttr(st.id) + '">';
-      html += '  <div class="story-item-photo"><img src="' + escapeAttr(getCover(st)) + '" alt="' + escapeAttr(st.title) + '" loading="lazy" /></div>';
+      html += '  <div class="story-item-photo">' + imgTag(getRawCover(st), st.title, 'loading="lazy"') + '</div>';
       html += '  <div class="meta-kicker">' + escapeHtml(st.category || 'Story') + (isVlog ? ' · Vlog' : '') + '  ·  ' + formatDate(st.date) + '</div>';
       html += '  <h3 class="story-item-title">' + escapeHtml(st.title) + '</h3>';
       html += '  <p class="story-item-excerpt">' + escapeHtml(st.subtitle || plainExcerpt(st.body, 140)) + '</p>';
@@ -180,7 +484,6 @@
     return html;
   }
 
-  // --- 2. Topics Overview ---
   function renderTopicsOverview() {
     const topics = getTopicsList();
     let html = '<div class="container">';
@@ -189,30 +492,22 @@
     html += '  <h1 class="topic-page-title">Topics</h1>';
     html += '  <p class="topic-page-desc">Photographs, essays, and short films grouped by theme.</p>';
     html += '</header>';
-
     html += '<section class="topics-minimal-grid">';
     topics.forEach(function (tp) {
       html += '<div class="topic-minimal-card" data-topic="' + escapeAttr(tp.title) + '">';
-      html += '  <div class="topic-minimal-photo"><img src="' + escapeAttr(tp.coverUrl) + '" alt="' + escapeAttr(tp.title) + '" /></div>';
+      html += '  <div class="topic-minimal-photo">' + imgTag(tp.coverUrl, tp.title) + '</div>';
       html += '  <h2 class="topic-minimal-name">' + escapeHtml(tp.title) + '</h2>';
       html += '  <div class="topic-minimal-count">' + tp.stories.length + (tp.stories.length === 1 ? ' Story' : ' Stories') + '</div>';
       html += '</div>';
     });
     html += '</section></div>';
-
     mainEl.innerHTML = html;
     bindLinks();
   }
 
-  // --- 3. Single Topic View ---
   function renderSingleTopic(topicName) {
     const topics = getTopicsList();
-    const found = topics.find(function (t) { return t.title === topicName; }) || {
-      title: topicName,
-      description: '',
-      stories: []
-    };
-
+    const found = topics.find(function (t) { return t.title === topicName; }) || { title: topicName, description: '', stories: [] };
     let html = '<div class="container">';
     html += '<header class="topic-page-header">';
     html += '  <div class="meta-kicker">Topic</div>';
@@ -224,15 +519,12 @@
     });
     html += '  </div>';
     html += '</header>';
-
     html += renderTwoColStories(found.stories);
     html += '</div>';
-
     mainEl.innerHTML = html;
     bindLinks();
   }
 
-  // --- 4. Pure, Uncluttered Story & Vlog Reader ---
   function renderStory(id) {
     const stories = journal.stories || [];
     const story = stories.find(function (s) { return s.id === id; });
@@ -248,9 +540,7 @@
     if (story.subtitle) html += '    <p class="article-sub">' + escapeHtml(story.subtitle) + '</p>';
     html += '  </header>';
 
-    if (story.vlogUrl) {
-      html += renderVideo(story.vlogUrl);
-    }
+    if (story.vlogUrl) html += renderVideo(story.vlogUrl);
 
     let cursor = 0;
     if (photos.length > 0) {
@@ -273,8 +563,8 @@
       if (cursor < photos.length && (idx % 2 === 1 || idx === blocks.length - 1)) {
         if ((photos.length - cursor) >= 2) {
           html += '<div class="article-diptych">';
-          html += '  <figure><img src="' + escapeAttr(resolveAssetUrl(photos[cursor].url)) + '" alt="" data-lb="' + cursor + '" />' + (photos[cursor].caption ? '<figcaption class="photo-cap">' + escapeHtml(photos[cursor].caption) + '</figcaption>' : '') + '</figure>';
-          html += '  <figure><img src="' + escapeAttr(resolveAssetUrl(photos[cursor + 1].url)) + '" alt="" data-lb="' + (cursor + 1) + '" />' + (photos[cursor + 1].caption ? '<figcaption class="photo-cap">' + escapeHtml(photos[cursor + 1].caption) + '</figcaption>' : '') + '</figure>';
+          html += '  <figure>' + imgTag(photos[cursor].url, '', 'data-lb="' + cursor + '"') + (photos[cursor].caption ? '<figcaption class="photo-cap">' + escapeHtml(photos[cursor].caption) + '</figcaption>' : '') + '</figure>';
+          html += '  <figure>' + imgTag(photos[cursor + 1].url, '', 'data-lb="' + (cursor + 1) + '"') + (photos[cursor + 1].caption ? '<figcaption class="photo-cap">' + escapeHtml(photos[cursor + 1].caption) + '</figcaption>' : '') + '</figure>';
           html += '</div>';
           cursor += 2;
         } else {
@@ -289,14 +579,13 @@
       cursor += 1;
     }
 
-    // Quiet bottom bar (keeps top completely pure!)
     html += '  <div class="article-foot">';
     html += '    <button type="button" class="quiet-link" id="back-btn">← Back to Journal</button>';
-    html += '    <div style="display:flex; gap:18px;">';
+    html += '    <div style="display:flex; gap:18px; align-items:center;">';
     if (story.camera) html += '<span class="meta-kicker" style="margin:0;">' + escapeHtml(story.camera) + '</span>';
-    if (isLocalEditable) {
+    if (vaultSession.unlocked) {
       html += '      <button type="button" class="quiet-link" id="edit-btn">Edit</button>';
-      html += '      <button type="button" class="quiet-link" id="del-btn">Delete</button>';
+      html += '      <button type="button" class="quiet-link" id="del-btn" style="color:#b91c1c;">Delete</button>';
     }
     html += '    </div>';
     html += '  </div>';
@@ -306,16 +595,10 @@
 
     document.getElementById('back-btn').onclick = function () { setView('home'); };
     document.getElementById('article-topic-link').onclick = function () { setView('topic-detail', story.category || 'Street & Light'); };
-    if (isLocalEditable) {
+    if (vaultSession.unlocked) {
       document.getElementById('edit-btn').onclick = function () { openStudio(story); };
-      document.getElementById('del-btn').onclick = async function () {
-        if (!window.confirm('Delete this story?')) return;
-        await fetch('/api/stories/' + encodeURIComponent(story.id), { method: 'DELETE' });
-        await loadData();
-        setView('home');
-      };
+      document.getElementById('del-btn').onclick = function () { deleteStoryLive(story.id); };
     }
-
     mainEl.querySelectorAll('[data-lb]').forEach(function (img) {
       img.onclick = function () { openLightbox(Number(img.getAttribute('data-lb'))); };
     });
@@ -324,8 +607,8 @@
   function renderPhotoFigure(ph, idx) {
     return (
       '<figure class="article-photo-wide">' +
-      '  <img src="' + escapeAttr(resolveAssetUrl(ph.url)) + '" alt="" data-lb="' + idx + '" />' +
-      (ph.caption ? '  <figcaption class="photo-cap">' + escapeHtml(ph.caption) + '</figcaption>' : '') +
+      imgTag(ph.url, ph.caption || '', 'data-lb="' + idx + '"') +
+      (ph.caption ? '<figcaption class="photo-cap">' + escapeHtml(ph.caption) + '</figcaption>' : '') +
       '</figure>'
     );
   }
@@ -336,11 +619,10 @@
     let inner = '';
     if (yt) inner = '<iframe src="https://www.youtube.com/embed/' + yt[1] + '?rel=0" allowfullscreen title="Vlog"></iframe>';
     else if (vm) inner = '<iframe src="https://player.vimeo.com/video/' + vm[1] + '" allowfullscreen title="Vlog"></iframe>';
-    else inner = '<video controls preload="metadata" playsinline src="' + escapeAttr(u) + '"></video>';
+    else inner = '<video controls preload="metadata" playsinline src="' + escapeAttr(resolveAssetUrl(u)) + '"></video>';
     return '<div class="vlog-box"><div class="vlog-aspect">' + inner + '</div></div>';
   }
 
-  // --- 5. Calm About Page ---
   function renderAbout() {
     const p = journal.profile || {};
     const paras = String(p.bio || '').split(/\n\s*\n/).filter(Boolean);
@@ -348,7 +630,6 @@
     html += '  <div class="meta-kicker" style="margin-bottom:12px;">About</div>';
     html += '  <h1>' + escapeHtml(p.name || 'Field Notes & Frames') + '</h1>';
     paras.forEach(function (t) { html += '<p>' + escapeHtml(t) + '</p>'; });
-
     if (p.instagram || p.email) {
       html += '<div style="margin-top:36px; display:flex; justify-content:center; gap:24px;">';
       if (p.instagram) html += '<a class="quiet-link" href="' + escapeAttr(p.instagram) + '" target="_blank" rel="noopener">Instagram ↗</a>';
@@ -368,20 +649,150 @@
     });
   }
 
-  // --- Lightbox ---
-  function openLightbox(idx) {
-    if (!lightboxPhotos.length) return;
-    lightboxIdx = (idx + lightboxPhotos.length) % lightboxPhotos.length;
-    document.getElementById('lb-img').src = resolveAssetUrl(lightboxPhotos[lightboxIdx].url);
-    document.getElementById('lb-caption').textContent = lightboxPhotos[lightboxIdx].caption || '';
-    document.getElementById('lightbox').classList.add('open');
-  }
-  function closeLightbox() {
-    document.getElementById('lightbox').classList.remove('open');
-    document.getElementById('lb-img').src = '';
+  // =========================================================================
+  // 5. VAULT MODAL & IN-BROWSER PUBLISHING LOGIC
+  // =========================================================================
+  function openVaultModal(forceSetup) {
+    const unlockForm = document.getElementById('vault-unlock-form');
+    const setupForm = document.getElementById('vault-setup-form');
+    document.getElementById('vault-unlock-err').style.display = 'none';
+    document.getElementById('vault-setup-err').style.display = 'none';
+
+    if (!forceSetup && hasSavedVault()) {
+      unlockForm.style.display = 'block';
+      setupForm.style.display = 'none';
+      document.getElementById('vault-unlock-pass').value = '';
+    } else {
+      unlockForm.style.display = 'none';
+      setupForm.style.display = 'block';
+    }
+    document.getElementById('vault-modal').classList.add('open');
   }
 
-  // --- Minimal Writing Studio ---
+  async function saveStoryLive(e) {
+    e.preventDefault();
+    const selVal = document.getElementById('story-topic-select').value;
+    const customVal = document.getElementById('story-custom-topic').value.trim();
+    const category = selVal === '__custom__' ? (customVal || 'Journal') : selVal;
+    const vlogUrl = document.getElementById('story-vlog-url').value.trim();
+    const id = document.getElementById('story-id').value || ('story-' + Date.now().toString(36));
+
+    const storyObj = {
+      id: id,
+      title: document.getElementById('story-title').value.trim(),
+      subtitle: document.getElementById('story-subtitle').value.trim(),
+      category: category,
+      type: vlogUrl ? 'vlog' : 'photo',
+      location: document.getElementById('story-location').value.trim(),
+      date: document.getElementById('story-date').value || todayStr(),
+      camera: document.getElementById('story-camera').value.trim(),
+      layout: 'editorial',
+      vlogUrl: vlogUrl,
+      body: document.getElementById('story-body').value.trim(),
+      photos: stagedPhotos.map(function (p) {
+        return { url: p.url, thumbUrl: p.thumbUrl || p.url, caption: p.caption || '' };
+      })
+    };
+
+    const btn = document.getElementById('save-story-btn');
+    btn.disabled = true;
+    btn.textContent = 'Publishing...';
+
+    try {
+      if (vaultSession.mode === 'github') {
+        const fresh = await fetchFreshJournalFromGitHub();
+        const updated = fresh.data;
+        updated.stories = updated.stories || [];
+        const existingIdx = updated.stories.findIndex(function (s) { return s.id === id; });
+        if (existingIdx >= 0) updated.stories[existingIdx] = storyObj;
+        else updated.stories.unshift(storyObj);
+
+        await commitJournalToGitHub(updated, 'Publish story: ' + storyObj.title);
+      } else {
+        const res = await fetch('/api/stories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(storyObj)
+        });
+        if (!res.ok) throw new Error('Local save failed');
+        await loadData();
+      }
+
+      document.getElementById('studio-modal').classList.remove('open');
+      render();
+      setView('story', storyObj.id);
+      showToast('Published Live!');
+    } catch (err) {
+      alert('Publish error: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Publish Live';
+    }
+  }
+
+  async function deleteStoryLive(storyId) {
+    if (!window.confirm('Delete this story from your live site?')) return;
+    try {
+      if (vaultSession.mode === 'github') {
+        const fresh = await fetchFreshJournalFromGitHub();
+        const updated = fresh.data;
+        updated.stories = (updated.stories || []).filter(function (s) { return s.id !== storyId; });
+        await commitJournalToGitHub(updated, 'Delete story ' + storyId);
+        render();
+      } else {
+        await fetch('/api/stories/' + encodeURIComponent(storyId), { method: 'DELETE' });
+        await loadData();
+      }
+      setView('home');
+      showToast('Story Deleted');
+    } catch (err) {
+      alert('Delete error: ' + err.message);
+    }
+  }
+
+  async function saveProfileLive(e) {
+    e.preventDefault();
+    const btn = document.getElementById('save-profile-btn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    const newFields = {
+      name: document.getElementById('prof-name').value.trim(),
+      tagline: document.getElementById('prof-tagline').value.trim(),
+      bio: document.getElementById('prof-bio').value.trim(),
+      instagram: document.getElementById('prof-ig').value.trim(),
+      email: document.getElementById('prof-email').value.trim()
+    };
+
+    try {
+      if (vaultSession.mode === 'github') {
+        const fresh = await fetchFreshJournalFromGitHub();
+        const updated = fresh.data;
+        updated.profile = Object.assign({}, updated.profile || {}, newFields);
+        await commitJournalToGitHub(updated, 'Update site bio & title');
+        syncChrome();
+        render();
+      } else {
+        await fetch('/api/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newFields)
+        });
+        await loadData();
+      }
+      document.getElementById('profile-modal').classList.remove('open');
+      showToast('Bio Updated Live!');
+    } catch (err) {
+      alert('Save error: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save Live';
+    }
+  }
+
+  // =========================================================================
+  // 6. STUDIO COMPOSER & PHOTO UPLOADER UI
+  // =========================================================================
   function openStudio(story) {
     const isEdit = Boolean(story && story.id);
     document.getElementById('studio-modal-title').textContent = isEdit ? 'Edit Story' : 'New Story';
@@ -392,7 +803,7 @@
     document.getElementById('story-date').value = isEdit ? (story.date || todayStr()) : todayStr();
     document.getElementById('story-camera').value = isEdit ? (story.camera || '') : '';
     document.getElementById('story-vlog-url').value = isEdit ? (story.vlogUrl || '') : '';
-    document.getElementById('gphotos-input').value = isEdit ? (story.googleAlbumUrl || '') : '';
+    document.getElementById('gphotos-input').value = '';
     document.getElementById('story-body').value = isEdit ? (story.body || '') : '';
 
     const sel = document.getElementById('story-topic-select');
@@ -424,7 +835,7 @@
     grid.innerHTML = stagedPhotos.map(function (p, i) {
       return (
         '<div class="staged-thumb">' +
-        '  <img src="' + escapeAttr(p.thumbUrl || p.url) + '" alt="" />' +
+        '  ' + imgTag(p.thumbUrl || p.url, '') +
         '  <button type="button" class="staged-remove" data-rm="' + i + '">✕</button>' +
         '  <input type="text" placeholder="Caption..." data-cap="' + i + '" value="' + escapeAttr(p.caption || '') + '" />' +
         '</div>'
@@ -444,10 +855,25 @@
     el.textContent = msg;
   }
 
-  // --- Helpers ---
-  function getCover(st) {
-    if (st.photos && st.photos.length) return resolveAssetUrl(st.photos[0].url);
+  // Lightbox
+  function openLightbox(idx) {
+    if (!lightboxPhotos.length) return;
+    lightboxIdx = (idx + lightboxPhotos.length) % lightboxPhotos.length;
+    document.getElementById('lb-img').src = resolveAssetUrl(lightboxPhotos[lightboxIdx].url);
+    document.getElementById('lb-caption').textContent = lightboxPhotos[lightboxIdx].caption || '';
+    document.getElementById('lightbox').classList.add('open');
+  }
+  function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('open');
+    document.getElementById('lb-img').src = '';
+  }
+
+  // Formatting Helpers
+  function getFallbackSvg() {
     return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600"><rect width="900" height="600" fill="#ebe8e1"/></svg>');
+  }
+  function getRawCover(st) {
+    return (st.photos && st.photos.length) ? st.photos[0].url : getFallbackSvg();
   }
   function plainExcerpt(t, n) {
     const c = String(t || '').replace(/^##+\s*/gm, '').replace(/^>\s*/gm, '').replace(/\s+/g, ' ').trim();
@@ -462,7 +888,9 @@
   function escapeAttr(s) { return escapeHtml(s); }
   function formatInline(s) { return s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>').replace(/\n/g, '<br/>'); }
 
-  // --- Init Events ---
+  // =========================================================================
+  // 7. INITIALIZATION
+  // =========================================================================
   function init() {
     const savedTheme = localStorage.getItem(THEME_KEY) || 'paper';
     document.documentElement.setAttribute('data-theme', savedTheme);
@@ -477,100 +905,156 @@
       b.onclick = function () { setView(b.getAttribute('data-view')); };
     });
 
+    // Vault Modal Wiring
+    document.getElementById('open-vault-btn').onclick = function () { openVaultModal(false); };
+    document.getElementById('close-vault-btn').onclick = function () { document.getElementById('vault-modal').classList.remove('open'); };
+    document.getElementById('vault-reset-link').onclick = function () { openVaultModal(true); };
+
+    document.getElementById('lock-vault-btn').onclick = function () {
+      vaultSession = { unlocked: false, mode: 'none', token: '', repo: DEFAULT_REPO };
+      syncChrome();
+      render();
+      showToast('Vault Locked');
+    };
+
+    document.getElementById('vault-setup-form').onsubmit = async function (e) {
+      e.preventDefault();
+      const repo = document.getElementById('vault-repo-input').value.trim();
+      const token = document.getElementById('vault-token-input').value.trim();
+      const pass = document.getElementById('vault-new-pass').value;
+      const errEl = document.getElementById('vault-setup-err');
+      const btn = document.getElementById('vault-setup-submit');
+
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Verifying Key...';
+
+      try {
+        await verifyGitHubWriteAccess(repo, token);
+        await saveEncryptedVault(repo, token, pass);
+        vaultSession = { unlocked: true, mode: 'github', token: token, repo: repo };
+        document.getElementById('vault-token-input').value = '';
+        document.getElementById('vault-new-pass').value = '';
+        document.getElementById('vault-modal').classList.remove('open');
+        await loadData();
+        showToast('Vault Unlocked!');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Verify & Create Vault';
+      }
+    };
+
+    document.getElementById('vault-unlock-form').onsubmit = async function (e) {
+      e.preventDefault();
+      const pass = document.getElementById('vault-unlock-pass').value;
+      const errEl = document.getElementById('vault-unlock-err');
+      const btn = document.getElementById('vault-unlock-submit');
+
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Unlocking...';
+
+      try {
+        const creds = await decryptSavedVault(pass);
+        await verifyGitHubWriteAccess(creds.repo, creds.token);
+        vaultSession = { unlocked: true, mode: 'github', token: creds.token, repo: creds.repo };
+        document.getElementById('vault-unlock-pass').value = '';
+        document.getElementById('vault-modal').classList.remove('open');
+        await loadData();
+        showToast('Vault Unlocked!');
+      } catch (err) {
+        errEl.textContent = 'Incorrect password or expired token. Try again or set up a new key.';
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Unlock Vault';
+      }
+    };
+
+    // Studio & Photo Uploader Wiring
     document.getElementById('open-studio-btn').onclick = function () { openStudio(null); };
     document.getElementById('close-studio-btn').onclick = function () { document.getElementById('studio-modal').classList.remove('open'); };
     document.getElementById('cancel-studio-btn').onclick = function () { document.getElementById('studio-modal').classList.remove('open'); };
+    document.getElementById('story-form').onsubmit = saveStoryLive;
 
     document.querySelectorAll('.m-tab').forEach(function (tb) {
       tb.onclick = function () {
         const target = tb.getAttribute('data-tab');
         document.querySelectorAll('.m-tab').forEach(function (x) { x.classList.toggle('active', x === tb); });
-        ['gphotos', 'upload', 'vlog'].forEach(function (k) {
+        ['upload', 'gphotos', 'vlog'].forEach(function (k) {
           document.getElementById('tab-' + k).style.display = k === target ? 'block' : 'none';
         });
       };
     });
 
-    document.getElementById('fetch-gphotos-btn').onclick = async function () {
-      const input = document.getElementById('gphotos-input').value.trim();
-      if (!input) return setStatus('Paste a Google Photos link first.');
-      setStatus('Importing photos...');
-      try {
-        const res = await fetch('/api/google-photos/extract', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ input: input, cacheLocally: true })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not import');
-        (data.photos || []).forEach(function (p) { stagedPhotos.push({ url: p.fullUrl, thumbUrl: p.thumbUrl, caption: '' }); });
-        renderStaged();
-        setStatus('Added ' + data.count + ' photo(s).');
-      } catch (err) {
-        setStatus(err.message);
-      }
-    };
-
     const dz = document.getElementById('media-dropzone');
     const fp = document.getElementById('file-picker-input');
     dz.onclick = function () { fp.click(); };
-    async function uploadFiles(files) {
-      const arr = Array.from(files || []);
+
+    async function handleWebFiles(files) {
+      const arr = Array.from(files || []).filter(function (f) { return f.type.startsWith('image/'); });
       if (!arr.length) return;
-      setStatus('Uploading...');
       for (let i = 0; i < arr.length; i++) {
-        const f = arr[i];
-        const dataUrl = await new Promise(function (r) { const fr = new FileReader(); fr.onload = function () { r(fr.result); }; fr.readAsDataURL(f); });
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filename: f.name, dataUrl: dataUrl })
-        });
-        const out = await res.json();
-        if (res.ok) {
-          if (out.isVideo) document.getElementById('story-vlog-url').value = out.url;
-          else stagedPhotos.push({ url: out.url, thumbUrl: out.url, caption: '' });
+        setStatus('Optimizing & uploading photo ' + (i + 1) + ' of ' + arr.length + '...');
+        try {
+          const uploadedUrl = await uploadPhotoFile(arr[i]);
+          stagedPhotos.push({ url: uploadedUrl, thumbUrl: uploadedUrl, caption: '' });
+          renderStaged();
+        } catch (err) {
+          setStatus('Upload failed: ' + err.message);
+          return;
         }
       }
-      renderStaged();
-      setStatus('Ready.');
+      setStatus('✓ Uploaded ' + arr.length + ' photo(s) straight to your site!');
     }
-    fp.onchange = function () { uploadFiles(fp.files); fp.value = ''; };
-    dz.ondragover = function (e) { e.preventDefault(); };
-    dz.ondrop = function (e) { e.preventDefault(); uploadFiles(e.dataTransfer.files); };
 
-    document.getElementById('story-form').onsubmit = async function (e) {
-      e.preventDefault();
-      const selVal = document.getElementById('story-topic-select').value;
-      const customVal = document.getElementById('story-custom-topic').value.trim();
-      const category = selVal === '__custom__' ? (customVal || 'Journal') : selVal;
-      const vlogUrl = document.getElementById('story-vlog-url').value.trim();
-      const payload = {
-        id: document.getElementById('story-id').value || undefined,
-        title: document.getElementById('story-title').value.trim(),
-        subtitle: document.getElementById('story-subtitle').value.trim(),
-        category: category,
-        type: vlogUrl ? 'vlog' : 'photo',
-        location: document.getElementById('story-location').value.trim(),
-        date: document.getElementById('story-date').value,
-        camera: document.getElementById('story-camera').value.trim(),
-        vlogUrl: vlogUrl,
-        body: document.getElementById('story-body').value.trim(),
-        photos: stagedPhotos
-      };
-      const res = await fetch('/api/stories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const out = await res.json();
-      if (res.ok) {
-        document.getElementById('studio-modal').classList.remove('open');
-        await loadData();
-        setView('story', out.story.id);
+    fp.onchange = function () { handleWebFiles(fp.files); fp.value = ''; };
+    dz.ondragover = function (e) { e.preventDefault(); };
+    dz.ondrop = function (e) { e.preventDefault(); handleWebFiles(e.dataTransfer.files); };
+
+    // Paste Image URL / Google Photos Direct Image Address
+    document.getElementById('fetch-gphotos-btn').onclick = async function () {
+      const input = document.getElementById('gphotos-input').value.trim();
+      if (!input) return setStatus('Paste an image URL first.');
+
+      // Extract any lh3.googleusercontent.com base URLs or accept direct image URLs
+      const lh3 = input.match(/https:\/\/lh3\.googleusercontent\.com\/[A-Za-z0-9_/-]{30,}/g);
+      if (lh3 && lh3.length) {
+        lh3.forEach(function (u) {
+          const base = u.split('=')[0];
+          stagedPhotos.push({ url: base + '=w1920-h1440-no', thumbUrl: base + '=w720-h540-no', caption: '' });
+        });
+        document.getElementById('gphotos-input').value = '';
+        renderStaged();
+        return setStatus('✓ Added ' + lh3.length + ' Google Photos frame(s).');
+      }
+
+      if (/^https?:\/\/\S+/i.test(input)) {
+        if (vaultSession.mode === 'local' && /^https?:\/\/photos\.(app\.goo\.gl|google\.com)/i.test(input)) {
+          setStatus('Extracting album...');
+          const res = await fetch('/api/google-photos/extract', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ input: input, cacheLocally: true })
+          });
+          const data = await res.json();
+          if (res.ok && data.photos) {
+            data.photos.forEach(function (p) { stagedPhotos.push({ url: p.fullUrl, thumbUrl: p.thumbUrl, caption: '' }); });
+            renderStaged();
+            return setStatus('✓ Added ' + data.count + ' album photo(s).');
+          }
+        }
+        stagedPhotos.push({ url: input, thumbUrl: input, caption: '' });
+        document.getElementById('gphotos-input').value = '';
+        renderStaged();
+        setStatus('✓ Image link added.');
       }
     };
 
+    // Profile Modal Wiring
     document.getElementById('open-profile-btn').onclick = function () {
       const p = journal.profile || {};
       document.getElementById('prof-name').value = p.name || '';
@@ -581,42 +1065,9 @@
       document.getElementById('profile-modal').classList.add('open');
     };
     document.getElementById('close-profile-btn').onclick = function () { document.getElementById('profile-modal').classList.remove('open'); };
-    document.getElementById('profile-form').onsubmit = async function (e) {
-      e.preventDefault();
-      await fetch('/api/profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: document.getElementById('prof-name').value.trim(),
-          tagline: document.getElementById('prof-tagline').value.trim(),
-          bio: document.getElementById('prof-bio').value.trim(),
-          instagram: document.getElementById('prof-ig').value.trim(),
-          email: document.getElementById('prof-email').value.trim()
-        })
-      });
-      document.getElementById('profile-modal').classList.remove('open');
-      const pubBtn = document.getElementById('publish-live-btn');
-    if (pubBtn) {
-      pubBtn.onclick = async function () {
-        pubBtn.disabled = true;
-        pubBtn.textContent = 'Publishing...';
-        try {
-          const res = await fetch('/api/publish', { method: 'POST' });
-          const out = await res.json();
-          if (!res.ok) throw new Error(out.error || 'Publish failed');
-          pubBtn.textContent = '✓ Live Updated!';
-          setTimeout(function () { pubBtn.textContent = 'Publish to GitHub ↗'; pubBtn.disabled = false; }, 3000);
-        } catch (err) {
-          alert(err.message);
-          pubBtn.textContent = 'Publish to GitHub ↗';
-          pubBtn.disabled = false;
-        }
-      };
-    }
+    document.getElementById('profile-form').onsubmit = saveProfileLive;
 
-    loadData();
-    };
-
+    // Lightbox Wiring
     document.getElementById('lb-close-btn').onclick = closeLightbox;
     document.getElementById('lb-prev-btn').onclick = function () { openLightbox(lightboxIdx - 1); };
     document.getElementById('lb-next-btn').onclick = function () { openLightbox(lightboxIdx + 1); };
@@ -627,23 +1078,9 @@
       if (e.key === 'ArrowRight') openLightbox(lightboxIdx + 1);
     });
 
-    const pubBtn = document.getElementById('publish-live-btn');
-    if (pubBtn) {
-      pubBtn.onclick = async function () {
-        pubBtn.disabled = true;
-        pubBtn.textContent = 'Publishing...';
-        try {
-          const res = await fetch('/api/publish', { method: 'POST' });
-          const out = await res.json();
-          if (!res.ok) throw new Error(out.error || 'Publish failed');
-          pubBtn.textContent = '✓ Live Updated!';
-          setTimeout(function () { pubBtn.textContent = 'Publish to GitHub ↗'; pubBtn.disabled = false; }, 3000);
-        } catch (err) {
-          alert(err.message);
-          pubBtn.textContent = 'Publish to GitHub ↗';
-          pubBtn.disabled = false;
-        }
-      };
+    // Support visiting https://sripati-frames.github.io/#vault directly!
+    if (window.location.hash === '#vault' || window.location.hash === '#login') {
+      openVaultModal(false);
     }
 
     loadData();
