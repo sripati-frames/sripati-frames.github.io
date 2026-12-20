@@ -295,7 +295,7 @@
   };
 
   async function loadData() {
-    // If unlocked via GitHub Vault, read directly from GitHub API so edits appear instantaneously (0 CDN cache delay!)
+    // When unlocked via Web Vault, read directly from GitHub API so edits appear instantaneously
     if (vaultSession.unlocked && vaultSession.mode === 'github') {
       try {
         const fresh = await fetchFreshJournalFromGitHub();
@@ -306,22 +306,6 @@
       } catch (e) {
         // Fall through to static fetch if offline
       }
-    }
-
-    // Check if running on local server.js
-    try {
-      const res = await fetch('api/journal', { cache: 'no-store' });
-      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-        journal = await res.json();
-        if (!vaultSession.unlocked) {
-          vaultSession = { unlocked: true, mode: 'local', token: '', repo: DEFAULT_REPO };
-        }
-        syncChrome();
-        render();
-        return;
-      }
-    } catch (e) {
-      // Static GitHub Pages mode
     }
 
     const res2 = await fetch('data/journal.json?t=' + Date.now(), { cache: 'no-store' });
