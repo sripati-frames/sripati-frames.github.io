@@ -222,8 +222,9 @@ button:focus:not(:focus-visible) {
 
 .topics-minimal-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 28px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 310px));
+  justify-content: center;
+  gap: 32px;
   margin-bottom: 108px;
 }
 

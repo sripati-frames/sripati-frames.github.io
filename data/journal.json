@@ -10,32 +10,7 @@
     "email": "",
     "avatarUrl": ""
   },
-  "topics": [
-    {
-      "id": "Street & Light",
-      "title": "Street & Light",
-      "description": "Candid geometry, long afternoon shadows, and quiet corners in motion.",
-      "coverUrl": "/uploads/sample-lisbon.jpg"
-    },
-    {
-      "id": "Nature & Quiet",
-      "title": "Nature & Quiet",
-      "description": "Early mist, still water, and landscapes before the world wakes up.",
-      "coverUrl": "/uploads/sample-alpine.jpg"
-    },
-    {
-      "id": "Travel & Places",
-      "title": "Travel & Places",
-      "description": "Blue-hour alleys, unfamiliar trains, and dispatches from away.",
-      "coverUrl": "/uploads/sample-kyoto.jpg"
-    },
-    {
-      "id": "Vlogs & Motion",
-      "title": "Vlogs & Motion",
-      "description": "Short handheld films, ambient sound, and behind-the-scenes diaries.",
-      "coverUrl": "/uploads/sample-alpine.jpg"
-    }
-  ],
+  "topics": [],
   "stories": [
     {
       "id": "story-mxvlw3ie",
@@ -77,69 +52,6 @@
           "url": "uploads/mxv15o0s-golden-hour-dsc07656-edited.jpg",
           "thumbUrl": "uploads/mxv15o0s-golden-hour-dsc07656-edited.jpg",
           "caption": ""
-        }
-      ]
-    },
-    {
-      "id": "sample-lisbon-light",
-      "title": "Waiting Forty Minutes for One Sliver of Sun",
-      "subtitle": "What happens when you stop chasing landmarks and stay on one quiet corner until the light arrives.",
-      "category": "Street & Light",
-      "type": "photo",
-      "date": "2026-12-14",
-      "location": "Alfama, Lisbon",
-      "camera": "35mm • f/2.8 • 1/500s • ISO 200",
-      "layout": "editorial",
-      "vlogUrl": "",
-      "googleAlbumUrl": "",
-      "body": "Most of my favorite photographs happen after I almost give up and leave. Late afternoon in the old hills of Alfama, narrow alleys block almost all direct sunlight—except for a brief fifteen-minute window when the sun lines up directly with the tram tracks.\n\n> A camera is really just an excuse to stand still in a busy world and pay attention.\n\n## The Sound Before the Frame\n\nLong before you see the vintage yellow tram round the corner, you hear the hum of the overhead wire and the clatter of steel wheels on worn cobblestones. I metered for the bright sunlit wall, let the shadows fall deep and warm, and waited for the yellow paint to catch the exact beam of gold.\n\nTen seconds later a cloud drifted over the river and the alley went flat grey again. Having a place to write down those forty quiet minutes—the smell of roasted chestnuts down the hill, the echo of footsteps—is why photographs need stories beside them.",
-      "photos": [
-        {
-          "url": "/uploads/sample-lisbon.jpg",
-          "thumbUrl": "/uploads/sample-lisbon.jpg",
-          "caption": "Late golden hour slicing across cobblestone tracks just as the afternoon tram climbed the hill."
-        }
-      ]
-    },
-    {
-      "id": "sample-alpine-morning",
-      "title": "5:30 AM at the Edge of the Water",
-      "subtitle": "Cold fingers, hot coffee on an empty wooden dock, and ten minutes of mist lifting off the pines.",
-      "category": "Nature & Quiet",
-      "type": "vlog",
-      "date": "2026-11-28",
-      "location": "Alpine Lake",
-      "camera": "24-70mm • f/4 • Tripod + Handheld Vlog",
-      "layout": "editorial",
-      "vlogUrl": "",
-      "googleAlbumUrl": "",
-      "body": "Waking up before dawn never feels like a good idea when the alarm rings in a warm room. Outside, the air was sharp enough to see every breath, and the entire valley was wrapped in low silver fog.\n\n> Dawn does not arrive all at once—it trades blue for gold one pine ridge at a time.\n\n## Stills & Motion Together\n\nI love pairing still photographs with a short 60-second vlog clip from the same morning. A still frame freezes the mirror symmetry on the water, while video captures the hush of wind in the trees and ripples tapping against the wooden planks.\n\n*(Tip: Click **Edit** on this story to paste a YouTube link or drop a short `.mp4` / `.mov` vlog clip straight from your Mac!)*",
-      "photos": [
-        {
-          "url": "/uploads/sample-alpine.jpg",
-          "thumbUrl": "/uploads/sample-alpine.jpg",
-          "caption": "First warm light skimming across the mist from the old wooden dock."
-        }
-      ]
-    },
-    {
-      "id": "sample-kyoto-rain",
-      "title": "After the Rain: Lantern Reflections at Blue Hour",
-      "subtitle": "Why rainy evenings are secretly the best weather you can ask for with a camera.",
-      "category": "Travel & Places",
-      "type": "photo",
-      "date": "2026-10-19",
-      "location": "Higashiyama, Kyoto",
-      "camera": "50mm • f/1.8 • 1/80s • ISO 1600",
-      "layout": "full",
-      "vlogUrl": "",
-      "googleAlbumUrl": "",
-      "body": "Whenever rain starts falling on a trip, half the crowd disappears indoors—and every dull grey stone suddenly turns into a dark mirror.\n\nDuring the twenty minutes of blue hour right after sunset, the sky still holds a deep cobalt glow that balances warm paper lanterns overhead. Every puddle doubles the light in the frame.",
-      "photos": [
-        {
-          "url": "/uploads/sample-kyoto.jpg",
-          "thumbUrl": "/uploads/sample-kyoto.jpg",
-          "caption": "Warm lantern glow doubled on wet flagstones twenty minutes after sunset."
         }
       ]
     }
