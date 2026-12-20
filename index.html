@@ -6,8 +6,8 @@
   <title>Field Notes &amp; Frames</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:ital,wght@0,300;0,400;1,300&family=Lora:ital,wght@0,400;0,500;1,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- Serene Minimal Header -->
@@ -199,10 +199,50 @@
         </div>
 
         <div class="field">
+          <div class="editor-toolbar">
+            <!-- Font Family Picker -->
+            <select id="story-font-style" class="toolbar-select" title="Story Font Style">
+              <option value="editorial">Editorial Serif (Newsreader)</option>
+              <option value="classic">Classic Book (Cormorant)</option>
+              <option value="lora">Warm Journal (Lora)</option>
+              <option value="sans">Clean Modern (Inter Sans)</option>
+              <option value="mono">Typewriter (Mono)</option>
+            </select>
+
+            <!-- Font Size Picker -->
+            <select id="story-font-size" class="toolbar-select" title="Text Size">
+              <option value="normal">Normal Size</option>
+              <option value="large">Large Reading</option>
+            </select>
+
+            <span class="toolbar-sep"></span>
+
+            <!-- Text Alignment (Justify is default!) -->
+            <div class="align-group" role="group" aria-label="Text Alignment">
+              <button type="button" class="tool-btn active" data-align="justify" title="Justify Text (Clean Straight Edges)">Justify</button>
+              <button type="button" class="tool-btn" data-align="left" title="Align Left">Left</button>
+              <button type="button" class="tool-btn" data-align="center" title="Align Center">Center</button>
+            </div>
+
+            <span class="toolbar-sep"></span>
+
+            <!-- Rich Inline Formatting -->
+            <div class="format-group">
+              <button type="button" class="tool-btn" data-fmt="bold" title="Bold"><strong>B</strong></button>
+              <button type="button" class="tool-btn" data-fmt="italic" title="Italic"><em>I</em></button>
+              <button type="button" class="tool-btn" data-fmt="underline" title="Underline"><u>U</u></button>
+              <button type="button" class="tool-btn" data-fmt="h2" title="Section Heading">H2</button>
+              <button type="button" class="tool-btn" data-fmt="quote" title="Pull Quote">“Quote”</button>
+              <button type="button" class="tool-btn" data-fmt="list" title="Bullet List">• List</button>
+              <button type="button" class="tool-btn" data-fmt="divider" title="Scene Divider">* * *</button>
+            </div>
+
+            <span id="editor-word-count" class="toolbar-words">0 words</span>
+          </div>
           <textarea
             id="story-body"
-            class="story-textarea"
-            placeholder="Write your story... (Leave a blank line between paragraphs, start a line with > for a quote, or ## for a heading)"
+            class="story-textarea align-justify font-editorial"
+            placeholder="Write your story..."
           ></textarea>
         </div>
 
@@ -269,6 +309,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

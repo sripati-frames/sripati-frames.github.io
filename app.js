@@ -36,6 +36,7 @@
   let lightboxPhotos = [];
   let lightboxIdx = 0;
   let stagedPhotos = [];
+  let currentEditorAlign = 'justify';
 
   const mainEl = document.getElementById('main-content');
 
@@ -548,16 +549,28 @@
       cursor = 1;
     }
 
+    const proseCls = [
+      'prose',
+      'align-' + (story.textAlign || 'justify'),
+      'font-' + (story.fontStyle || 'editorial'),
+      story.fontSize === 'large' ? 'size-large' : ''
+    ].filter(Boolean).join(' ');
+
     const blocks = (story.body || '').split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean);
     blocks.forEach(function (blk, idx) {
       if (blk.startsWith('>')) {
         html += '<blockquote class="pullquote">“' + formatInline(escapeHtml(blk.replace(/^>\s*/, ''))) + '”</blockquote>';
       } else if (blk.startsWith('##')) {
-        html += '<div class="prose"><h2>' + escapeHtml(blk.replace(/^##+\s*/, '')) + '</h2></div>';
+        html += '<div class="' + proseCls + '"><h2>' + escapeHtml(blk.replace(/^##+\s*/, '')) + '</h2></div>';
       } else if (blk === '---' || blk === '* * *') {
         html += '<div style="text-align:center; margin:36px 0; color:var(--ink-faint); letter-spacing:0.5em;">* * *</div>';
+      } else if (/^[-•]\s+/m.test(blk)) {
+        const items = blk.split(/\n/).map(function (line) {
+          return '<li>' + formatInline(escapeHtml(line.replace(/^[-•]\s+/, ''))) + '</li>';
+        }).join('');
+        html += '<div class="' + proseCls + '"><ul>' + items + '</ul></div>';
       } else {
-        html += '<div class="prose"><p>' + formatInline(escapeHtml(blk)) + '</p></div>';
+        html += '<div class="' + proseCls + '"><p>' + formatInline(escapeHtml(blk)) + '</p></div>';
       }
 
       if (cursor < photos.length && (idx % 2 === 1 || idx === blocks.length - 1)) {
@@ -687,6 +700,9 @@
       date: document.getElementById('story-date').value || todayStr(),
       camera: document.getElementById('story-camera').value.trim(),
       layout: 'editorial',
+      textAlign: currentEditorAlign || 'justify',
+      fontStyle: document.getElementById('story-font-style').value || 'editorial',
+      fontSize: document.getElementById('story-font-size').value || 'normal',
       vlogUrl: vlogUrl,
       body: document.getElementById('story-body').value.trim(),
       photos: stagedPhotos.map(function (p) {
@@ -806,6 +822,12 @@
     document.getElementById('gphotos-input').value = '';
     document.getElementById('story-body').value = isEdit ? (story.body || '') : '';
 
+    currentEditorAlign = (isEdit && story.textAlign) ? story.textAlign : 'justify';
+    document.getElementById('story-font-style').value = (isEdit && story.fontStyle) ? story.fontStyle : 'editorial';
+    document.getElementById('story-font-size').value = (isEdit && story.fontSize) ? story.fontSize : 'normal';
+    syncEditorPreviewStyle();
+    updateEditorWordCount();
+
     const sel = document.getElementById('story-topic-select');
     const custom = document.getElementById('story-custom-topic');
     const topics = getTopicsList().map(function (t) { return t.title; });
@@ -886,7 +908,49 @@
   function todayStr() { return new Date().toISOString().slice(0, 10); }
   function escapeHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function escapeAttr(s) { return escapeHtml(s); }
-  function formatInline(s) { return s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>').replace(/\n/g, '<br/>'); }
+  function formatInline(s) {
+    return s
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/__([^_]+)__/g, '<u>$1</u>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br/>');
+  }
+
+  function syncEditorPreviewStyle() {
+    const ta = document.getElementById('story-body');
+    const font = document.getElementById('story-font-style').value || 'editorial';
+    ta.className = 'story-textarea align-' + currentEditorAlign + ' font-' + font;
+    document.querySelectorAll('[data-align]').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-align') === currentEditorAlign);
+    });
+  }
+
+  function updateEditorWordCount() {
+    const raw = document.getElementById('story-body').value || '';
+    const words = raw.trim().split(/\s+/).filter(Boolean).length;
+    const el = document.getElementById('editor-word-count');
+    if (el) el.textContent = words + (words === 1 ? ' word' : ' words');
+  }
+
+  function applyEditorFormat(fmt) {
+    const ta = document.getElementById('story-body');
+    const start = ta.selectionStart || 0;
+    const end = ta.selectionEnd || 0;
+    const sel = ta.value.slice(start, end);
+    let insert = '';
+
+    if (fmt === 'bold') insert = '**' + (sel || 'bold text') + '**';
+    else if (fmt === 'italic') insert = '*' + (sel || 'italic text') + '*';
+    else if (fmt === 'underline') insert = '__' + (sel || 'underlined text') + '__';
+    else if (fmt === 'h2') insert = '\n\n## ' + (sel || 'Section Heading') + '\n\n';
+    else if (fmt === 'quote') insert = '\n\n> ' + (sel || 'Quote or highlight...') + '\n\n';
+    else if (fmt === 'list') insert = '\n\n- ' + (sel ? sel.replace(/\n/g, '\n- ') : 'First point\n- Second point') + '\n\n';
+    else if (fmt === 'divider') insert = '\n\n---\n\n';
+
+    ta.value = ta.value.slice(0, start) + insert + ta.value.slice(end);
+    ta.focus();
+    updateEditorWordCount();
+  }
 
   // =========================================================================
   // 7. INITIALIZATION
@@ -979,6 +1043,20 @@
     document.getElementById('close-studio-btn').onclick = function () { document.getElementById('studio-modal').classList.remove('open'); };
     document.getElementById('cancel-studio-btn').onclick = function () { document.getElementById('studio-modal').classList.remove('open'); };
     document.getElementById('story-form').onsubmit = saveStoryLive;
+
+    document.getElementById('story-font-style').onchange = syncEditorPreviewStyle;
+    document.getElementById('story-body').addEventListener('input', updateEditorWordCount);
+    document.querySelectorAll('[data-align]').forEach(function (btn) {
+      btn.onclick = function () {
+        currentEditorAlign = btn.getAttribute('data-align');
+        syncEditorPreviewStyle();
+      };
+    });
+    document.querySelectorAll('[data-fmt]').forEach(function (btn) {
+      btn.onclick = function () {
+        applyEditorFormat(btn.getAttribute('data-fmt'));
+      };
+    });
 
     document.querySelectorAll('.m-tab').forEach(function (tb) {
       tb.onclick = function () {

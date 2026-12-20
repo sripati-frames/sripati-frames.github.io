@@ -16,7 +16,9 @@
 
   --serif-title: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --serif-body: "Newsreader", Charter, Georgia, serif;
+  --serif-lora: "Lora", Georgia, serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -310,6 +312,9 @@ button:focus:not(:focus-visible) {
   color: var(--ink-muted);
   margin: 0;
   line-height: 1.68;
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
 }
 
 /* --- Topic Page Header (Centered & Calm) --- */
@@ -449,7 +454,7 @@ button:focus:not(:focus-visible) {
 }
 
 .prose {
-  max-width: 620px;
+  max-width: 640px;
   margin: 0 auto;
   padding: 0 24px;
   font-family: var(--serif-body);
@@ -457,6 +462,69 @@ button:focus:not(:focus-visible) {
   font-weight: 300;
   line-height: 1.9;
   color: var(--ink-body);
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+.prose.align-justify {
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+.prose.align-left {
+  text-align: left;
+  hyphens: none;
+}
+.prose.align-center {
+  text-align: center;
+  hyphens: none;
+}
+
+.prose.font-editorial,
+.story-textarea.font-editorial {
+  font-family: var(--serif-body);
+}
+.prose.font-classic,
+.story-textarea.font-classic {
+  font-family: var(--serif-title);
+  font-size: 1.26rem;
+}
+.prose.font-lora,
+.story-textarea.font-lora {
+  font-family: var(--serif-lora);
+  font-size: 1.09rem;
+}
+.prose.font-sans,
+.story-textarea.font-sans {
+  font-family: var(--sans);
+  font-size: 1.03rem;
+  line-height: 1.82;
+}
+.prose.font-mono,
+.story-textarea.font-mono {
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  line-height: 1.85;
+}
+
+.prose.size-large {
+  font-size: 1.28rem;
+}
+.prose.font-classic.size-large {
+  font-size: 1.42rem;
+}
+.prose.font-sans.size-large {
+  font-size: 1.14rem;
+}
+
+.prose ul {
+  margin: 0 0 26px;
+  padding-left: 22px;
+  text-align: left;
+}
+.prose li {
+  margin-bottom: 8px;
 }
 
 .prose p { margin: 0 0 26px; }
@@ -466,6 +534,10 @@ button:focus:not(:focus-visible) {
   font-weight: 400;
   color: var(--ink);
   margin: 44px 0 16px;
+  text-align: left;
+}
+.prose.align-center h2 {
+  text-align: center;
 }
 
 .pullquote {
@@ -512,7 +584,9 @@ button:focus:not(:focus-visible) {
   line-height: 1.88;
   color: var(--ink-body);
   margin: 0 0 22px;
-  text-align: left;
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
 }
 
 /* --- Whisper-Quiet Centered Footer --- */
@@ -669,18 +743,95 @@ button:focus:not(:focus-visible) {
   outline: none;
 }
 
+/* --- Editor Formatting & Typography Toolbar --- */
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-strong);
+  border-bottom: none;
+}
+
+.toolbar-select {
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-sheet);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+  margin: 0 3px;
+}
+
+.align-group,
+.format-group {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tool-btn {
+  background: var(--bg-sheet);
+  border: 1px solid var(--line);
+  color: var(--ink-body);
+  padding: 4px 9px;
+  font-family: var(--sans);
+  font-size: 0.73rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tool-btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.tool-btn.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.toolbar-words {
+  margin-left: auto;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
 .story-textarea {
   width: 100%;
-  min-height: 200px;
-  padding: 14px;
+  min-height: 220px;
+  padding: 16px;
   border: 1px solid var(--line-strong);
   background: var(--bg);
   color: var(--ink);
   font-family: var(--serif-body);
-  font-size: 1.05rem;
-  line-height: 1.75;
+  font-size: 1.06rem;
+  line-height: 1.8;
   resize: vertical;
   outline: none;
+}
+
+.story-textarea.align-justify {
+  text-align: justify;
+}
+.story-textarea.align-left {
+  text-align: left;
+}
+.story-textarea.align-center {
+  text-align: center;
 }
 
 .media-box {
