@@ -13,6 +13,29 @@
   "topics": [],
   "stories": [
     {
+      "id": "story-mxvoc2a2",
+      "title": "fff",
+      "subtitle": "",
+      "category": "Street & Light",
+      "type": "photo",
+      "location": "",
+      "date": "2026-12-20",
+      "camera": "",
+      "layout": "editorial",
+      "textAlign": "justify",
+      "fontStyle": "editorial",
+      "fontSize": "normal",
+      "vlogUrl": "",
+      "body": "",
+      "photos": [
+        {
+          "url": "https://lh3.googleusercontent.com/d/1tQslMNF4jeueM_ii-Nac9D4v8w1v9suu=w2200",
+          "thumbUrl": "https://lh3.googleusercontent.com/d/1tQslMNF4jeueM_ii-Nac9D4v8w1v9suu=w2200",
+          "caption": ""
+        }
+      ]
+    },
+    {
       "id": "story-mxvlw3ie",
       "title": "Winter Light in Lausanne 🇨🇭",
       "subtitle": "Warm December lights in a city that still holds some of my favorite memories",
