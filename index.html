@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:ital,wght@0,300;0,400;1,300&family=Lora:ital,wght@0,400;0,500;1,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- Serene Minimal Header -->
@@ -37,10 +37,52 @@
 
   <!-- Floating Studio Bar (Appears ONLY after you unlock your Vault!) -->
   <div id="author-studio-bar" class="author-bar" style="display:none;">
-    <span id="studio-mode-badge" class="author-badge">● Vault Unlocked</span>
+    <span id="studio-mode-badge" class="author-badge">● Vault Live</span>
     <button type="button" id="open-studio-btn" class="author-bar-btn author-bar-primary">+ New Story</button>
+    <button type="button" id="bar-edit-story-btn" class="author-bar-btn" style="display:none;">✎ Edit Story</button>
+    <button type="button" id="open-typeset-btn" class="author-bar-btn">Aa Typeset</button>
     <button type="button" id="open-profile-btn" class="author-bar-btn">Edit Bio</button>
     <button type="button" id="lock-vault-btn" class="author-bar-btn" title="Lock Author Vault">Lock 🔒</button>
+  </div>
+
+  <!-- Global Site Typeset & Font Popover (Opened via "Aa Typeset" on the Vault Bar) -->
+  <div id="typeset-modal" class="modal-backdrop" role="dialog" aria-label="Site Typeset & Fonts">
+    <div class="modal-sheet" style="max-width: 480px;">
+      <div class="sheet-top">
+        <span class="sheet-heading">Aa Site Typeset &amp; Alignment</span>
+        <button type="button" id="close-typeset-btn" class="quiet-link">Close</button>
+      </div>
+      <form id="typeset-form" class="sheet-body">
+        <div class="field">
+          <label for="global-font-select">Site-Wide Reading Font</label>
+          <select id="global-font-select" class="clean-input">
+            <option value="editorial">Editorial Serif (Newsreader)</option>
+            <option value="classic">Classic Book (Cormorant Garamond)</option>
+            <option value="lora">Warm Journal (Lora)</option>
+            <option value="sans">Clean Modern (Inter Sans)</option>
+            <option value="mono">Typewriter / Field Note (Monospace)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="global-align-select">Paragraph Alignment</label>
+          <select id="global-align-select" class="clean-input">
+            <option value="justify">Justified (Clean Book Edges — Default)</option>
+            <option value="left">Left Aligned</option>
+            <option value="center">Centered</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="global-size-select">Reading Text Size</label>
+          <select id="global-size-select" class="clean-input">
+            <option value="normal">Normal Size</option>
+            <option value="large">Large Reading</option>
+          </select>
+        </div>
+        <div class="sheet-actions">
+          <button type="submit" id="save-typeset-btn" class="btn-ink">Apply &amp; Save Live</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <div id="toast" class="toast">Saved</div>
@@ -199,6 +241,7 @@
         </div>
 
         <div class="field">
+          <label>Story Typeset &amp; Text Formatting</label>
           <div class="editor-toolbar">
             <!-- Font Family Picker -->
             <select id="story-font-style" class="toolbar-select" title="Story Font Style">
@@ -309,6 +352,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

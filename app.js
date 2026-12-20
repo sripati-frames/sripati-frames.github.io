@@ -326,11 +326,15 @@
 
     if (vaultSession.unlocked) {
       bar.style.display = 'flex';
-      badge.textContent = vaultSession.mode === 'github' ? '● Web Vault Live' : '● Local Studio';
+      badge.textContent = '● Vault Live';
       vaultBtn.textContent = 'Vault Active';
     } else {
       bar.style.display = 'none';
       vaultBtn.textContent = 'Vault';
+    }
+    const barEditBtn = document.getElementById('bar-edit-story-btn');
+    if (barEditBtn) {
+      barEditBtn.style.display = (vaultSession.unlocked && activeView === 'story' && activeStoryId) ? 'inline-block' : 'none';
     }
   }
 
@@ -387,6 +391,10 @@
       const isAct = (v === view) || (v === 'topics' && view === 'topic-detail') || (v === 'home' && view === 'story');
       btn.classList.toggle('active', isAct);
     });
+    const barEditBtn = document.getElementById('bar-edit-story-btn');
+    if (barEditBtn) {
+      barEditBtn.style.display = (vaultSession.unlocked && activeView === 'story' && activeStoryId) ? 'inline-block' : 'none';
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     render();
   }
@@ -533,11 +541,12 @@
       cursor = 1;
     }
 
+    const p = journal.profile || {};
     const proseCls = [
       'prose',
-      'align-' + (story.textAlign || 'justify'),
-      'font-' + (story.fontStyle || 'editorial'),
-      story.fontSize === 'large' ? 'size-large' : ''
+      'align-' + (story.textAlign || p.defaultAlign || 'justify'),
+      'font-' + (story.fontStyle || p.defaultFont || 'editorial'),
+      (story.fontSize || p.defaultSize) === 'large' ? 'size-large' : ''
     ].filter(Boolean).join(' ');
 
     const blocks = (story.body || '').split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean);
@@ -806,9 +815,10 @@
     document.getElementById('gphotos-input').value = '';
     document.getElementById('story-body').value = isEdit ? (story.body || '') : '';
 
-    currentEditorAlign = (isEdit && story.textAlign) ? story.textAlign : 'justify';
-    document.getElementById('story-font-style').value = (isEdit && story.fontStyle) ? story.fontStyle : 'editorial';
-    document.getElementById('story-font-size').value = (isEdit && story.fontSize) ? story.fontSize : 'normal';
+    const p = journal.profile || {};
+    currentEditorAlign = (isEdit && story.textAlign) ? story.textAlign : (p.defaultAlign || 'justify');
+    document.getElementById('story-font-style').value = (isEdit && story.fontStyle) ? story.fontStyle : (p.defaultFont || 'editorial');
+    document.getElementById('story-font-size').value = (isEdit && story.fontSize) ? story.fontSize : (p.defaultSize || 'normal');
     syncEditorPreviewStyle();
     updateEditorWordCount();
 
@@ -1116,7 +1126,56 @@
       }
     };
 
-    // Profile Modal Wiring
+    // Profile & Global Typeset Modal Wiring
+    document.getElementById('bar-edit-story-btn').onclick = function () {
+      const st = (journal.stories || []).find(function (s) { return s.id === activeStoryId; });
+      if (st) openStudio(st);
+    };
+
+    document.getElementById('open-typeset-btn').onclick = function () {
+      const p = journal.profile || {};
+      document.getElementById('global-font-select').value = p.defaultFont || 'editorial';
+      document.getElementById('global-align-select').value = p.defaultAlign || 'justify';
+      document.getElementById('global-size-select').value = p.defaultSize || 'normal';
+      document.getElementById('typeset-modal').classList.add('open');
+    };
+    document.getElementById('close-typeset-btn').onclick = function () {
+      document.getElementById('typeset-modal').classList.remove('open');
+    };
+    document.getElementById('typeset-form').onsubmit = async function (e) {
+      e.preventDefault();
+      const btn = document.getElementById('save-typeset-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      const font = document.getElementById('global-font-select').value;
+      const align = document.getElementById('global-align-select').value;
+      const size = document.getElementById('global-size-select').value;
+      try {
+        const fresh = await fetchFreshJournalFromGitHub();
+        const updated = fresh.data;
+        updated.profile = Object.assign({}, updated.profile || {}, {
+          defaultFont: font,
+          defaultAlign: align,
+          defaultSize: size
+        });
+        // Also update existing stories if they didn't have a custom override or apply site-wide
+        (updated.stories || []).forEach(function (s) {
+          s.fontStyle = font;
+          s.textAlign = align;
+          s.fontSize = size;
+        });
+        await commitJournalToGitHub(updated, 'Update site typeset & font style');
+        document.getElementById('typeset-modal').classList.remove('open');
+        render();
+        showToast('Site Typeset Updated!');
+      } catch (err) {
+        alert('Typeset save error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Apply & Save Live';
+      }
+    };
+
     document.getElementById('open-profile-btn').onclick = function () {
       const p = journal.profile || {};
       document.getElementById('prof-name').value = p.name || '';
