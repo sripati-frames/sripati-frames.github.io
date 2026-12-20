@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:ital,wght@0,300;0,400;1,300&family=Lora:ital,wght@0,400;0,500;1,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <!-- Serene Minimal Header -->
@@ -41,8 +41,67 @@
     <button type="button" id="open-studio-btn" class="author-bar-btn author-bar-primary">+ New Story</button>
     <button type="button" id="bar-edit-story-btn" class="author-bar-btn" style="display:none;">✎ Edit Story</button>
     <button type="button" id="open-typeset-btn" class="author-bar-btn">Aa Typeset</button>
+    <button type="button" id="open-gdrive-btn" class="author-bar-btn">☁ Drive Storage</button>
     <button type="button" id="open-profile-btn" class="author-bar-btn">Edit Bio</button>
     <button type="button" id="lock-vault-btn" class="author-bar-btn" title="Lock Author Vault">Lock 🔒</button>
+  </div>
+
+  <!-- Google Drive Storage Connection Modal -->
+  <div id="gdrive-modal" class="modal-backdrop" role="dialog" aria-label="Google Drive Storage Setup">
+    <div class="modal-sheet" style="max-width: 600px;">
+      <div class="sheet-top">
+        <span class="sheet-heading">☁ Use Google Drive for Photo Storage</span>
+        <button type="button" id="close-gdrive-btn" class="quiet-link">Close</button>
+      </div>
+      <form id="gdrive-form" class="sheet-body">
+        <p class="vault-note">
+          Store your uploaded photographs directly inside your own <strong>Google Drive</strong> (0 bytes used on GitHub!). You can either paste any shared Google Drive photo/video link directly when writing a post, <em>or</em> connect a free 1-minute Drive Upload Bridge below so drag-and-drop uploads save straight into your Google Drive:
+        </p>
+
+        <details class="optional-drawer" style="background:var(--bg-soft); padding:12px 14px; border:1px solid var(--line);">
+          <summary><strong>Click here for the 1-minute free Google Drive Bridge setup</strong></summary>
+          <ol style="font-size:0.8rem; line-height:1.6; padding-left:18px; margin:10px 0;">
+            <li>Open <a href="https://script.google.com/home/start" target="_blank" rel="noopener" style="color:var(--ink); font-weight:600;">script.google.com ↗</a> → click <strong>New project</strong>.</li>
+            <li>Replace the code with the script below (put your Vault Password inside <code>SECRET</code>):</li>
+          </ol>
+          <pre id="apps-script-code" style="background:var(--bg); padding:10px; font-size:0.72rem; overflow-x:auto; border:1px solid var(--line-strong); margin:8px 0;">const FOLDER_NAME = "Sripati Frames Blog Photos";
+const SECRET = "PUT_YOUR_VAULT_PASSWORD_HERE";
+
+function doPost(e) {
+  const d = JSON.parse(e.postData.contents);
+  if (d.secret !== SECRET) {
+    return ContentService.createTextOutput(JSON.stringify({ error: "Invalid secret" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  const it = DriveApp.getFoldersByName(FOLDER_NAME);
+  const folder = it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER_NAME);
+  const blob = Utilities.newBlob(Utilities.base64Decode(d.base64), d.mimeType || "image/jpeg", d.filename);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, fileId: file.getId() }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+          <button type="button" id="copy-gas-btn" class="tool-btn" style="margin-bottom:8px;">Copy Script Code</button>
+          <ol start="3" style="font-size:0.8rem; line-height:1.6; padding-left:18px; margin:4px 0 0;">
+            <li>Click <strong>Deploy → New deployment</strong> → Gear icon: <strong>Web app</strong> → Execute as: <strong>Me</strong> → Who has access: <strong>Anyone</strong> → click <strong>Deploy</strong> &amp; Authorize.</li>
+            <li>Copy the <code>https://script.google.com/macros/s/.../exec</code> Web App URL and paste it below!</li>
+          </ol>
+        </details>
+
+        <div class="field">
+          <label for="gdrive-script-url">Google Drive Bridge URL (Leave blank to store uploads on GitHub)</label>
+          <input type="url" id="gdrive-script-url" class="clean-input" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div class="field">
+          <label for="gdrive-secret-input">Bridge Secret (Matches SECRET in your script above)</label>
+          <input type="password" id="gdrive-secret-input" class="clean-input" placeholder="Same secret you put in the script..." />
+        </div>
+        <div class="sheet-actions" style="justify-content:space-between;">
+          <button type="button" id="clear-gdrive-btn" class="quiet-link">Switch back to GitHub storage</button>
+          <button type="submit" class="btn-ink">Save Storage Setting</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Global Site Typeset & Font Popover (Opened via "Aa Typeset" on the Vault Bar) -->
@@ -189,50 +248,50 @@
           </div>
         </div>
 
-        <!-- Direct Web Photo Uploader + Image Link + Vlog Embed -->
+        <!-- Direct Web Photo Uploader + Google Drive / Google Photos Link + Vlog Embed -->
         <div class="media-box">
           <div class="media-tabs">
             <button type="button" class="m-tab active" data-tab="upload">Upload Photos</button>
-            <button type="button" class="m-tab" data-tab="gphotos">Paste Photo / Google Photos URL</button>
-            <button type="button" class="m-tab" data-tab="vlog">YouTube / Vlog Video</button>
+            <button type="button" class="m-tab" data-tab="gphotos">Google Drive / Photo Link</button>
+            <button type="button" class="m-tab" data-tab="vlog">YouTube / Drive Vlog Video</button>
           </div>
 
-          <!-- Tab 1: Direct Browser Photo Uploader (Auto-Optimizes & Uploads directly to GitHub!) -->
+          <!-- Tab 1: Direct Browser Photo Uploader -->
           <div id="tab-upload" class="m-panel">
             <div id="media-dropzone" class="dropzone">
               <div style="font-family:var(--serif-title); font-size:1.3rem; color:var(--ink); margin-bottom:4px;">
                 Drop photos here or <u>choose from your device</u>
               </div>
-              <div style="font-size:0.75rem; color:var(--ink-muted);">
-                Uploads directly from your browser or phone to your live site (auto-optimized for fast high-res display)
+              <div id="upload-storage-hint" style="font-size:0.75rem; color:var(--ink-muted);">
+                Auto-optimized high-res upload (Click "☁ Drive Storage" on the bottom bar to store uploads directly in Google Drive!)
               </div>
               <input type="file" id="file-picker-input" multiple accept="image/*" style="display:none;" />
             </div>
           </div>
 
-          <!-- Tab 2: Direct Image / Google Photos URL -->
+          <!-- Tab 2: Google Drive Share Link / Google Photos Image Link (0 GitHub Storage!) -->
           <div id="tab-gphotos" class="m-panel" style="display:none;">
             <div style="display:flex; gap:10px;">
               <input
                 type="text"
                 id="gphotos-input"
                 class="clean-input"
-                placeholder="Paste image address (https://lh3.googleusercontent.com/...) or image URL"
+                placeholder="Paste Google Drive link (https://drive.google.com/file/d/...) or Google Photos image URL"
               />
               <button type="button" id="fetch-gphotos-btn" class="btn-ink">Add</button>
             </div>
             <div style="font-size:0.73rem; color:var(--ink-muted); margin-top:7px;">
-              Tip: Open any shared photo in Google Photos → right-click photo → <em>Copy Image Address</em> and paste above (or simply download and drop into <strong>Upload Photos</strong>!).
+              <strong>Uses 0 GitHub storage:</strong> Share any photo (or folder) in Google Drive as <em>"Anyone with the link"</em> → copy link and paste above! (You can even paste multiple Drive links separated by spaces.)
             </div>
           </div>
 
-          <!-- Tab 3: YouTube / Vimeo Vlog Link -->
+          <!-- Tab 3: YouTube / Vimeo / Google Drive Video Link -->
           <div id="tab-vlog" class="m-panel" style="display:none;">
             <input
               type="text"
               id="story-vlog-url"
               class="clean-input"
-              placeholder="Paste YouTube, YouTube Shorts, or Vimeo link..."
+              placeholder="Paste YouTube, Vimeo, or Google Drive video share link (https://drive.google.com/file/d/...)..."
             />
           </div>
 
@@ -352,6 +411,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

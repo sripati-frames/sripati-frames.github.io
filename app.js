@@ -8,7 +8,28 @@
 
   const THEME_KEY = 'serene_journal_theme_v6';
   const VAULT_STORAGE_KEY = 'sripati_frames_encrypted_vault_v1';
+  const GDRIVE_BRIDGE_KEY = 'sripati_frames_gdrive_bridge_v1';
   const DEFAULT_REPO = 'sripati-frames/sripati-frames.github.io';
+
+  function extractDriveFileId(urlStr) {
+    const s = String(urlStr || '').trim();
+    const m1 = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+    if (m1) return m1[1];
+    const m2 = s.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#\s]*id=([a-zA-Z0-9_-]{15,})/);
+    if (m2) return m2[1];
+    const m3 = s.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]{15,})/);
+    if (m3) return m3[1];
+    return null;
+  }
+
+  function getGDriveBridgeConfig() {
+    try {
+      const raw = localStorage.getItem(GDRIVE_BRIDGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
 
   const TOPIC_DESCRIPTIONS = {
     'Street & Light': 'Candid geometry, afternoon shadows, and quiet corners.',
@@ -247,6 +268,28 @@
 
     const optimized = await optimizeImageFile(file);
 
+    // Priority 1: If user connected their Google Drive Bridge, upload directly to Google Drive (0 bytes on GitHub!)
+    const driveBridge = getGDriveBridgeConfig();
+    if (driveBridge && driveBridge.url) {
+      const resp = await fetch(driveBridge.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          secret: driveBridge.secret || '',
+          filename: fileName,
+          mimeType: 'image/jpeg',
+          base64: optimized.base64Content
+        })
+      });
+      const resJson = await resp.json().catch(function () { return {}; });
+      if (!resp.ok || !resJson.fileId) {
+        throw new Error(resJson.error || 'Google Drive bridge error — check your bridge URL & secret.');
+      }
+      const driveImgUrl = 'https://lh3.googleusercontent.com/d/' + resJson.fileId + '=w2200';
+      sessionImagePreviewMap[driveImgUrl] = optimized.dataUrl;
+      return driveImgUrl;
+    }
+
     if (vaultSession.mode === 'github') {
       await ghApi('/repos/' + vaultSession.repo + '/contents/' + relPath, {
         method: 'PUT',
@@ -284,11 +327,17 @@
     return normalized;
   }
 
-  // Fallback to raw.githubusercontent.com if a brand-new photo was uploaded <25 seconds ago and Pages CDN is still deploying!
+  // Fallback to Google Drive thumbnail endpoint or raw.githubusercontent.com if needed
   window.__imgRawFallback = function (imgEl, relUrl) {
     if (imgEl.dataset.triedRaw) return;
     imgEl.dataset.triedRaw = '1';
-    const clean = String(relUrl || '').replace(/^\//, '');
+    const rawStr = String(relUrl || '');
+    const driveId = extractDriveFileId(rawStr);
+    if (driveId) {
+      imgEl.src = 'https://drive.google.com/thumbnail?id=' + driveId + '&sz=w2200';
+      return;
+    }
+    const clean = rawStr.replace(/^\//, '');
     if (clean.startsWith('uploads/')) {
       imgEl.src = 'https://raw.githubusercontent.com/' + (vaultSession.repo || DEFAULT_REPO) + '/main/' + clean;
     }
@@ -335,6 +384,17 @@
     const barEditBtn = document.getElementById('bar-edit-story-btn');
     if (barEditBtn) {
       barEditBtn.style.display = (vaultSession.unlocked && activeView === 'story' && activeStoryId) ? 'inline-block' : 'none';
+    }
+    const gdriveBtn = document.getElementById('open-gdrive-btn');
+    const storageHint = document.getElementById('upload-storage-hint');
+    const bridge = getGDriveBridgeConfig();
+    if (gdriveBtn) {
+      gdriveBtn.textContent = (bridge && bridge.url) ? '☁ Drive: Connected' : '☁ Drive Storage';
+    }
+    if (storageHint) {
+      storageHint.textContent = (bridge && bridge.url)
+        ? '✓ Connected to your Google Drive — photos upload directly to your Drive (0 bytes on GitHub!)'
+        : 'Currently saving uploads to GitHub (Click "☁ Drive Storage" on the bottom bar to store uploads in your Google Drive instead!)';
     }
   }
 
@@ -394,6 +454,17 @@
     const barEditBtn = document.getElementById('bar-edit-story-btn');
     if (barEditBtn) {
       barEditBtn.style.display = (vaultSession.unlocked && activeView === 'story' && activeStoryId) ? 'inline-block' : 'none';
+    }
+    const gdriveBtn = document.getElementById('open-gdrive-btn');
+    const storageHint = document.getElementById('upload-storage-hint');
+    const bridge = getGDriveBridgeConfig();
+    if (gdriveBtn) {
+      gdriveBtn.textContent = (bridge && bridge.url) ? '☁ Drive: Connected' : '☁ Drive Storage';
+    }
+    if (storageHint) {
+      storageHint.textContent = (bridge && bridge.url)
+        ? '✓ Connected to your Google Drive — photos upload directly to your Drive (0 bytes on GitHub!)'
+        : 'Currently saving uploads to GitHub (Click "☁ Drive Storage" on the bottom bar to store uploads in your Google Drive instead!)';
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     render();
@@ -622,9 +693,11 @@
   function renderVideo(u) {
     const yt = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
     const vm = u.match(/vimeo\.com\/(\d+)/);
+    const driveId = extractDriveFileId(u);
     let inner = '';
     if (yt) inner = '<iframe src="https://www.youtube.com/embed/' + yt[1] + '?rel=0" allowfullscreen title="Vlog"></iframe>';
     else if (vm) inner = '<iframe src="https://player.vimeo.com/video/' + vm[1] + '" allowfullscreen title="Vlog"></iframe>';
+    else if (driveId) inner = '<iframe src="https://drive.google.com/file/d/' + driveId + '/preview" allow="autoplay; fullscreen" allowfullscreen title="Vlog"></iframe>';
     else inner = '<video controls preload="metadata" playsinline src="' + escapeAttr(resolveAssetUrl(u)) + '"></video>';
     return '<div class="vlog-box"><div class="vlog-aspect">' + inner + '</div></div>';
   }
@@ -1087,12 +1160,32 @@
     dz.ondragover = function (e) { e.preventDefault(); };
     dz.ondrop = function (e) { e.preventDefault(); handleWebFiles(e.dataTransfer.files); };
 
-    // Paste Image URL / Google Photos Direct Image Address
+    // Paste Google Drive Share Links / Google Photos Image Address
     document.getElementById('fetch-gphotos-btn').onclick = async function () {
       const input = document.getElementById('gphotos-input').value.trim();
-      if (!input) return setStatus('Paste an image URL first.');
+      if (!input) return setStatus('Paste a Google Drive share link or image URL first.');
 
-      // Extract any lh3.googleusercontent.com base URLs or accept direct image URLs
+      // 1. Check for one or multiple Google Drive share links!
+      const tokens = input.split(/[\s,\n]+/).filter(Boolean);
+      const driveIds = [];
+      tokens.forEach(function (tok) {
+        const id = extractDriveFileId(tok);
+        if (id && driveIds.indexOf(id) === -1) driveIds.push(id);
+      });
+      if (driveIds.length > 0) {
+        driveIds.forEach(function (id) {
+          stagedPhotos.push({
+            url: 'https://lh3.googleusercontent.com/d/' + id + '=w2200',
+            thumbUrl: 'https://lh3.googleusercontent.com/d/' + id + '=w800',
+            caption: ''
+          });
+        });
+        document.getElementById('gphotos-input').value = '';
+        renderStaged();
+        return setStatus('✓ Linked ' + driveIds.length + ' photo(s) directly from your Google Drive (0 GitHub storage used)!');
+      }
+
+      // 2. Check for Google Photos lh3.googleusercontent.com image addresses
       const lh3 = input.match(/https:\/\/lh3\.googleusercontent\.com\/[A-Za-z0-9_/-]{30,}/g);
       if (lh3 && lh3.length) {
         lh3.forEach(function (u) {
@@ -1101,29 +1194,52 @@
         });
         document.getElementById('gphotos-input').value = '';
         renderStaged();
-        return setStatus('✓ Added ' + lh3.length + ' Google Photos frame(s).');
+        return setStatus('✓ Linked ' + lh3.length + ' Google Photos frame(s).');
       }
 
       if (/^https?:\/\/\S+/i.test(input)) {
-        if (vaultSession.mode === 'local' && /^https?:\/\/photos\.(app\.goo\.gl|google\.com)/i.test(input)) {
-          setStatus('Extracting album...');
-          const res = await fetch('/api/google-photos/extract', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ input: input, cacheLocally: true })
-          });
-          const data = await res.json();
-          if (res.ok && data.photos) {
-            data.photos.forEach(function (p) { stagedPhotos.push({ url: p.fullUrl, thumbUrl: p.thumbUrl, caption: '' }); });
-            renderStaged();
-            return setStatus('✓ Added ' + data.count + ' album photo(s).');
-          }
-        }
         stagedPhotos.push({ url: input, thumbUrl: input, caption: '' });
         document.getElementById('gphotos-input').value = '';
         renderStaged();
-        setStatus('✓ Image link added.');
+        setStatus('✓ External image link added.');
       }
+    };
+
+    // Google Drive Storage Bridge Modal Wiring
+    document.getElementById('open-gdrive-btn').onclick = function () {
+      const cfg = getGDriveBridgeConfig() || {};
+      document.getElementById('gdrive-script-url').value = cfg.url || '';
+      document.getElementById('gdrive-secret-input').value = cfg.secret || '';
+      document.getElementById('gdrive-modal').classList.add('open');
+    };
+    document.getElementById('close-gdrive-btn').onclick = function () {
+      document.getElementById('gdrive-modal').classList.remove('open');
+    };
+    document.getElementById('copy-gas-btn').onclick = function () {
+      const code = document.getElementById('apps-script-code').textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(code);
+      showToast('Script Copied!');
+    };
+    document.getElementById('clear-gdrive-btn').onclick = function () {
+      localStorage.removeItem(GDRIVE_BRIDGE_KEY);
+      document.getElementById('gdrive-script-url').value = '';
+      document.getElementById('gdrive-secret-input').value = '';
+      document.getElementById('gdrive-modal').classList.remove('open');
+      syncChrome();
+      showToast('Switched to GitHub Storage');
+    };
+    document.getElementById('gdrive-form').onsubmit = function (e) {
+      e.preventDefault();
+      const url = document.getElementById('gdrive-script-url').value.trim();
+      const secret = document.getElementById('gdrive-secret-input').value;
+      if (!url) {
+        localStorage.removeItem(GDRIVE_BRIDGE_KEY);
+      } else {
+        localStorage.setItem(GDRIVE_BRIDGE_KEY, JSON.stringify({ url: url, secret: secret }));
+      }
+      document.getElementById('gdrive-modal').classList.remove('open');
+      syncChrome();
+      showToast(url ? 'Google Drive Storage Connected!' : 'Using GitHub Storage');
     };
 
     // Profile & Global Typeset Modal Wiring
