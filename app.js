@@ -58,6 +58,118 @@
   let lightboxIdx = 0;
   let stagedPhotos = [];
   let currentEditorAlign = 'justify';
+  let bannerDismissedInSession = false;
+  let bannerAnimRunning = false;
+  let bannerSparks = [];
+
+  function startBannerSparkleAnimation() {
+    if (bannerAnimRunning) return;
+    const banner = document.getElementById('celebration-banner');
+    const canvas = document.getElementById('ny-sparkle-canvas');
+    if (!banner || !canvas) return;
+    bannerAnimRunning = true;
+
+    const ctx = canvas.getContext('2d');
+    const motes = [];
+    for (let i = 0; i < 38; i++) {
+      motes.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 0.7 + Math.random() * 1.7,
+        vy: 0.002 + Math.random() * 0.005,
+        vx: (Math.random() - 0.5) * 0.0015,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.02 + Math.random() * 0.04
+      });
+    }
+
+    function spawnFireworkBurst(px, py, count) {
+      const colors = ['#f5dc9d', '#e6c173', '#fff6dc', '#d4a359'];
+      for (let i = 0; i < (count || 22); i++) {
+        const angle = (Math.PI * 2 * i) / (count || 22) + (Math.random() - 0.5) * 0.25;
+        const speed = 0.6 + Math.random() * 1.9;
+        bannerSparks.push({
+          x: px,
+          y: py,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.2,
+          life: 1,
+          decay: 0.014 + Math.random() * 0.014,
+          r: 1.0 + Math.random() * 1.5,
+          color: colors[i % colors.length]
+        });
+      }
+    }
+
+    banner.onclick = function (ev) {
+      if (ev.target && ev.target.id === 'ny-dismiss-btn') return;
+      const rect = banner.getBoundingClientRect();
+      spawnFireworkBurst(ev.clientX - rect.left, ev.clientY - rect.top, 28);
+    };
+
+    let frameCount = 0;
+    function tick() {
+      if (banner.style.display === 'none') {
+        bannerAnimRunning = false;
+        return;
+      }
+      const dpr = window.devicePixelRatio || 1;
+      const w = banner.clientWidth || 800;
+      const h = banner.clientHeight || 48;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      // Gentle ambient golden stardust
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
+        m.y -= m.vy;
+        m.x += m.vx;
+        m.phase += m.speed;
+        if (m.y < -0.05) { m.y = 1.05; m.x = Math.random(); }
+        if (m.x < 0) m.x = 1;
+        if (m.x > 1) m.x = 0;
+        const alpha = 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(m.phase));
+        ctx.beginPath();
+        ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(235, 202, 138, ' + alpha.toFixed(3) + ')';
+        ctx.fill();
+      }
+
+      // Periodic delicate micro-firework blooms near left/right margins
+      frameCount++;
+      if (frameCount % 135 === 20) {
+        const sideX = Math.random() < 0.5 ? (w * (0.06 + Math.random() * 0.14)) : (w * (0.80 + Math.random() * 0.14));
+        spawnFireworkBurst(sideX, h * (0.28 + Math.random() * 0.45), 18);
+      }
+
+      // Render firework burst particles
+      for (let k = bannerSparks.length - 1; k >= 0; k--) {
+        const sp = bannerSparks[k];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vy += 0.025; // soft gravity
+        sp.vx *= 0.985;
+        sp.life -= sp.decay;
+        if (sp.life <= 0) {
+          bannerSparks.splice(k, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, sp.life);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+        ctx.fillStyle = sp.color;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
 
   const mainEl = document.getElementById('main-content');
 
@@ -364,10 +476,24 @@
   }
 
   function syncChrome() {
-    const name = (journal.profile && journal.profile.name) || 'Field Notes & Frames';
+    const p = journal.profile || {};
+    const name = p.name || 'Field Notes & Frames';
     document.title = name;
     document.getElementById('home-brand-btn').textContent = name;
     document.getElementById('footer-copy').textContent = '© ' + new Date().getFullYear() + ' ' + name;
+
+    // Celebration / Announcement Banner
+    const bannerEl = document.getElementById('celebration-banner');
+    if (bannerEl) {
+      if (p.bannerEnabled && !bannerDismissedInSession) {
+        document.getElementById('ny-banner-kicker').textContent = p.bannerKicker || '✦ 2027 ✦';
+        document.getElementById('ny-banner-text').textContent = p.bannerText || 'Happy New Year — Wishing you warm light, quiet moments, and beautiful journeys ahead.';
+        bannerEl.style.display = 'block';
+        startBannerSparkleAnimation();
+      } else {
+        bannerEl.style.display = 'none';
+      }
+    }
 
     const bar = document.getElementById('author-studio-bar');
     const badge = document.getElementById('studio-mode-badge');
@@ -843,8 +969,12 @@
       tagline: document.getElementById('prof-tagline').value.trim(),
       bio: document.getElementById('prof-bio').value.trim(),
       instagram: document.getElementById('prof-ig').value.trim(),
-      email: document.getElementById('prof-email').value.trim()
+      email: document.getElementById('prof-email').value.trim(),
+      bannerEnabled: document.getElementById('prof-banner-enabled').checked,
+      bannerKicker: document.getElementById('prof-banner-kicker').value.trim() || '✦ 2027 ✦',
+      bannerText: document.getElementById('prof-banner-text').value.trim() || 'Happy New Year — Wishing you warm light, quiet moments, and beautiful journeys ahead.'
     };
+    if (newFields.bannerEnabled) bannerDismissedInSession = false;
 
     try {
       if (vaultSession.mode === 'github') {
@@ -1299,8 +1429,18 @@
       document.getElementById('prof-bio').value = p.bio || '';
       document.getElementById('prof-ig').value = p.instagram || '';
       document.getElementById('prof-email').value = p.email || '';
+      document.getElementById('prof-banner-enabled').checked = Boolean(p.bannerEnabled);
+      document.getElementById('prof-banner-kicker').value = p.bannerKicker || '✦ 2027 ✦';
+      document.getElementById('prof-banner-text').value = p.bannerText || 'Happy New Year — Wishing you warm light, quiet moments, and beautiful journeys ahead.';
       document.getElementById('profile-modal').classList.add('open');
     };
+    const nyDismiss = document.getElementById('ny-dismiss-btn');
+    if (nyDismiss) {
+      nyDismiss.onclick = function () {
+        bannerDismissedInSession = true;
+        document.getElementById('celebration-banner').style.display = 'none';
+      };
+    }
     document.getElementById('close-profile-btn').onclick = function () { document.getElementById('profile-modal').classList.remove('open'); };
     document.getElementById('profile-form').onsubmit = saveProfileLive;
 

@@ -57,6 +57,84 @@ button:focus:not(:focus-visible) {
   outline: none;
 }
 
+/* --- Luxury Animated New Year / Celebration Banner --- */
+.ny-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, #11100e 0%, #1b1814 50%, #11100e 100%);
+  color: #f6f2e9;
+  border-bottom: 1px solid rgba(226, 194, 134, 0.28);
+  padding: 13px 44px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ny-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ny-banner-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  text-align: center;
+}
+
+.ny-kicker {
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #e6c687;
+  padding: 2px 10px;
+  border: 1px solid rgba(230, 198, 135, 0.35);
+  background: rgba(230, 198, 135, 0.08);
+  animation: nyPulse 3.2s ease-in-out infinite;
+}
+
+.ny-message {
+  font-family: var(--serif-title);
+  font-size: 1.15rem;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  color: #f7f3eb;
+}
+
+.ny-close {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  background: none;
+  border: none;
+  color: rgba(246, 242, 233, 0.5);
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 6px;
+  transition: color 0.2s;
+}
+
+.ny-close:hover {
+  color: #ffffff;
+}
+
+@keyframes nyPulse {
+  0%, 100% { border-color: rgba(230, 198, 135, 0.3); box-shadow: 0 0 0 rgba(230, 198, 135, 0); }
+  50% { border-color: rgba(230, 198, 135, 0.72); box-shadow: 0 0 14px rgba(230, 198, 135, 0.22); }
+}
+
 /* --- Serene, Airy Header (Only Brand + 3 Quiet Words) --- */
 .site-header {
   padding: 36px 48px 28px;

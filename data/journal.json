@@ -8,7 +8,10 @@
     "instagram": "",
     "youtube": "",
     "email": "",
-    "avatarUrl": ""
+    "avatarUrl": "",
+    "bannerEnabled": true,
+    "bannerKicker": "✦ 2027 ✦",
+    "bannerText": "Happy New Year — Wishing you warm light, quiet moments, and beautiful journeys ahead."
   },
   "topics": [],
   "stories": [

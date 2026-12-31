@@ -7,9 +7,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:ital,wght@0,300;0,400;1,300&family=Lora:ital,wght@0,400;0,500;1,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
+  <!-- Seasonal / Celebration Animated Banner (Controllable anytime in Vault -> Edit Bio!) -->
+  <div id="celebration-banner" class="ny-banner" style="display:none;" role="region" aria-label="New Year Greeting">
+    <canvas id="ny-sparkle-canvas" class="ny-canvas"></canvas>
+    <div class="ny-banner-inner">
+      <span id="ny-banner-kicker" class="ny-kicker">✦ 2027 ✦</span>
+      <span id="ny-banner-text" class="ny-message">Happy New Year — Wishing you warm light, quiet moments, and beautiful journeys ahead.</span>
+    </div>
+    <button type="button" id="ny-dismiss-btn" class="ny-close" title="Dismiss banner" aria-label="Dismiss banner">✕</button>
+  </div>
+
   <!-- Serene Minimal Header -->
   <header class="site-header">
     <div class="header-inner">
@@ -404,6 +414,22 @@ function doPost(e) {
             <input type="email" id="prof-email" class="clean-input" />
           </div>
         </div>
+        <div class="field" style="padding-top:12px; border-top:1px solid var(--line);">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; text-transform:none; letter-spacing:0; font-size:0.86rem; color:var(--ink);">
+            <input type="checkbox" id="prof-banner-enabled" />
+            <strong>Show Top Celebration Banner (with golden sparkle animation)</strong>
+          </label>
+        </div>
+        <div class="field-row">
+          <div class="field" style="max-width:140px;">
+            <label for="prof-banner-kicker">Banner Badge</label>
+            <input type="text" id="prof-banner-kicker" class="clean-input" placeholder="✦ 2027 ✦" />
+          </div>
+          <div class="field">
+            <label for="prof-banner-text">Banner Greeting Message</label>
+            <input type="text" id="prof-banner-text" class="clean-input" placeholder="Happy New Year — Wishing you warm light..." />
+          </div>
+        </div>
         <div class="sheet-actions">
           <button type="submit" id="save-profile-btn" class="btn-ink">Save Live</button>
         </div>
@@ -411,6 +437,6 @@ function doPost(e) {
     </div>
   </div>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
